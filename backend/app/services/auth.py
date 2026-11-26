@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -24,9 +24,30 @@ def verify_password(password: str, hashed: str | None) -> bool:
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
 
-def create_token(user_id: int) -> str:
+SESSION_COOKIE = "rentify_session"
+CSRF_HEADER = "X-Rentify-CSRF"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def create_token(user: User) -> str:
     exp = datetime.now(UTC) + timedelta(minutes=settings.jwt_expire_minutes)
-    return jwt.encode({"sub": str(user_id), "exp": exp, "purpose": "access"}, settings.jwt_secret, algorithm=ALGORITHM)
+    claims = {"sub": str(user.id), "ver": user.token_version, "exp": exp, "purpose": "access"}
+    return jwt.encode(claims, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def start_session(response: Response, user: User) -> str:
+    """Browser session in an httpOnly cookie (JavaScript can't read it, so XSS can't steal it).
+    The token is also returned in the body for non-browser clients using Bearer auth."""
+    token = create_token(user)
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=settings.jwt_expire_minutes * 60, path="/",
+        httponly=True, samesite="lax", secure=settings.environment == "production",
+    )
+    return token
+
+
+def end_session(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/")
 
 
 def create_signup_token(phone: str) -> str:
@@ -46,22 +67,32 @@ def read_signup_token(token: str) -> str:
 
 
 def current_user(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
     unauthorized = HTTPException(
         status.HTTP_401_UNAUTHORIZED, "not logged in", headers={"WWW-Authenticate": "Bearer"}
     )
-    if creds is None:
-        raise unauthorized
+    if creds is not None:
+        token = creds.credentials
+    else:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token is None:
+            raise unauthorized
+        # CSRF: browsers attach cookies automatically, so state-changing requests must also
+        # carry a custom header, which other sites can't add (CORS preflight blocks them).
+        if request.method not in SAFE_METHODS and request.headers.get(CSRF_HEADER) != "1":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "missing CSRF header")
     try:
-        payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
         if payload.get("purpose") != "access":
             raise unauthorized
         user = db.get(User, int(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
-    if user is None:
+    # Revoked by logout (or any token_version bump)?
+    if user is None or payload.get("ver", 0) != user.token_version:
         raise unauthorized
     return user
 

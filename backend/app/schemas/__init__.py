@@ -157,8 +157,8 @@ class ItemCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     category: str = Field(min_length=1, max_length=60)
-    price_per_day: float = Field(gt=0)
-    deposit: float = Field(ge=0, default=0)
+    price_per_day: int = Field(gt=0, le=1_000_000, description="whole rupees")
+    deposit: int = Field(ge=0, le=10_000_000, default=0, description="whole rupees")
     location: GeoPoint
     area_name: str = ""
 
@@ -170,8 +170,11 @@ class ItemOut(BaseModel):
     title: str
     description: str
     category: str
-    price_per_day: float
-    deposit: float
+    price_per_day: int
+    deposit: int
+    owner_avatar: str | None = None
+    owner_area: str = ""
+    owner_since: date | None = None
     location: GeoPoint
     area_name: str
     photos: list[str]
@@ -183,7 +186,7 @@ class RequestCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     category: str = Field(min_length=1, max_length=60)
-    max_price_per_day: float | None = Field(default=None, gt=0)
+    max_price_per_day: int | None = Field(default=None, gt=0, le=1_000_000)
     location: GeoPoint
     radius_km: float = Field(gt=0, le=100, default=5)
     area_name: str = ""
@@ -204,7 +207,7 @@ class RequestOut(BaseModel):
     title: str
     description: str
     category: str
-    max_price_per_day: float | None
+    max_price_per_day: int | None
     location: GeoPoint
     radius_km: float
     area_name: str
@@ -212,3 +215,21 @@ class RequestOut(BaseModel):
     needed_to: date | None
     location_approximate: bool = True
     distance_km: float | None = None
+
+
+class BlockIn(BaseModel):
+    start_date: date
+    end_date: date
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.end_date < self.start_date:
+            raise ValueError("end_date must be on or after start_date")
+        if (self.end_date - self.start_date).days > 366:
+            raise ValueError("block at most one year at a time")
+        return self
+
+
+class BlockOut(BlockIn):
+    id: int
+    reason: str

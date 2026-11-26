@@ -93,12 +93,13 @@ def test_exact_spot_cannot_be_found_by_searching_around_it(client, make_user):
 # ---- config ----
 def test_production_refuses_dev_settings():
     with pytest.raises(ValueError) as e:
-        Settings(environment="production", otp_dev_mode=True, kyc_auto_approve=True)
+        Settings(environment="production", otp_dev_mode=True, kyc_auto_approve=True,
+                 rate_limit_scale=20, otp_max_per_hour=50)
     msg = str(e.value)
-    for needle in ("JWT_SECRET", "OTP_DEV_MODE", "KYC_AUTO_APPROVE", "CORS_ORIGINS"):
+    for needle in ("JWT_SECRET", "OTP_DEV_MODE", "KYC_AUTO_APPROVE", "CORS_ORIGINS", "RATE_LIMIT_SCALE", "OTP_MAX_PER_HOUR"):
         assert needle in msg
     ok = Settings(environment="production", jwt_secret="x" * 40, otp_dev_mode=False, kyc_auto_approve=False,
-                  rate_limit_enabled=True, cors_origins=["https://rentify.example"])
+                  rate_limit_enabled=True, rate_limit_scale=1, otp_max_per_hour=5, cors_origins=["https://rentify.example"])
     assert ok.environment == "production"
 
 

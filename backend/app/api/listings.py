@@ -1,4 +1,6 @@
 """Listings (items for rent) and wanted requests."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -8,8 +10,8 @@ from app.api.common import item_out as _item_out
 from app.api.common import request_out as _request_out
 from app.config import settings
 from app.db import get_db
-from app.models import Item, ItemPhoto, RentalRequest, User
-from app.schemas import ItemCreate, ItemOut, RequestCreate, RequestOut
+from app.models import Item, ItemBlock, ItemPhoto, RentalRequest, User
+from app.schemas import BlockIn, BlockOut, ItemCreate, ItemOut, RequestCreate, RequestOut
 from app.services import matching, photos
 from app.services.auth import current_user, verified_user
 from app.services.geo import distance_km, make_point, point_to_dict, public_point, within_km
@@ -21,9 +23,12 @@ router = APIRouter(prefix="/api", tags=["listings"])
 # ---- items ----
 @router.post("/items", response_model=ItemOut, status_code=201)
 def create_item(body: ItemCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
-    data = body.model_dump(exclude={"location"})
+    data = body.model_dump(exclude={"location", "price_per_day", "deposit"})
     lat, lng = body.location.lat, body.location.lng
-    item = Item(**data, owner_id=user.id, location=make_point(lat, lng), public_location=public_point(lat, lng))
+    item = Item(
+        **data, owner_id=user.id, price_per_day_paise=body.price_per_day * 100, deposit_paise=body.deposit * 100,
+        location=make_point(lat, lng), public_location=public_point(lat, lng),
+    )
     db.add(item)
     db.commit()
     db.refresh(item)
@@ -37,6 +42,8 @@ def search_items(
     radius_km: float = Query(5, gt=0, le=100),
     category: str | None = None,
     q: str | None = None,
+    available_from: date | None = None,
+    available_to: date | None = None,
     db: Session = Depends(get_db),
 ):
     stmt = (
@@ -50,6 +57,8 @@ def search_items(
         stmt = stmt.where(Item.category == category)
     if q:
         stmt = stmt.where(Item.title.ilike(f"%{q}%"))
+    if available_from:
+        stmt = stmt.where(~matching.overlapping_block(available_from, available_to or available_from))
     return [_item_out(i, d) for i, d in db.execute(stmt).all()]
 
 
@@ -98,9 +107,10 @@ def item_matching_requests(item_id: int, db: Session = Depends(get_db)):
 # ---- wanted requests ----
 @router.post("/requests", response_model=RequestOut, status_code=201)
 def create_request(body: RequestCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
-    data = body.model_dump(exclude={"location"})
+    data = body.model_dump(exclude={"location", "max_price_per_day"})
     lat, lng = body.location.lat, body.location.lng
     req = RentalRequest(
+        max_price_per_day_paise=body.max_price_per_day * 100 if body.max_price_per_day is not None else None,
         **data, requester_id=user.id, location=make_point(lat, lng), public_location=public_point(lat, lng)
     )
     db.add(req)
@@ -128,6 +138,11 @@ def search_requests(
     return [_request_out(r, d) for r, d in db.execute(stmt).all()]
 
 
+@router.get("/requests/{request_id}", response_model=RequestOut)
+def get_request(request_id: int, db: Session = Depends(get_db)):
+    return _request_out(_get_or_404(db, RentalRequest, request_id, "request"))
+
+
 @router.delete("/requests/{request_id}", status_code=204)
 def delete_request(request_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     req = _get_or_404(db, RentalRequest, request_id, "request")
@@ -142,3 +157,40 @@ def request_matching_items(request_id: int, db: Session = Depends(get_db)):
     req = _get_or_404(db, RentalRequest, request_id, "request")
     loc = point_to_dict(req.public_location)
     return [_item_out(i, d) for i, d in matching.items_for_request(db, req, loc["lat"], loc["lng"])]
+
+
+# ---- availability (blocked dates) ----
+@router.get("/items/{item_id}/blocks", response_model=list[BlockOut])
+def item_blocks(item_id: int, db: Session = Depends(get_db)):
+    """Dates the item is unavailable (public: renters need it to pick dates)."""
+    item = _get_or_404(db, Item, item_id, "item")
+    today = date.today()
+    return [BlockOut(id=b.id, start_date=b.start_date, end_date=b.end_date, reason=b.reason)
+            for b in item.blocks if b.end_date >= today]
+
+
+@router.post("/items/{item_id}/blocks", response_model=BlockOut, status_code=201)
+def add_block(item_id: int, body: BlockIn, db: Session = Depends(get_db), user: User = Depends(verified_user)):
+    item = _get_or_404(db, Item, item_id, "item")
+    if item.owner_id != user.id:
+        raise HTTPException(403, "not your item")
+    if body.end_date < date.today():
+        raise HTTPException(422, "those dates are in the past")
+    block = ItemBlock(item_id=item.id, start_date=body.start_date, end_date=body.end_date, reason="owner")
+    db.add(block)
+    db.commit()
+    db.refresh(block)
+    return BlockOut(id=block.id, start_date=block.start_date, end_date=block.end_date, reason=block.reason)
+
+
+@router.delete("/items/{item_id}/blocks/{block_id}", status_code=204)
+def remove_block(item_id: int, block_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    block = db.get(ItemBlock, block_id)
+    if block is None or block.item_id != item_id:
+        raise HTTPException(404, "block not found")
+    if block.item.owner_id != user.id:
+        raise HTTPException(403, "not your item")
+    if block.reason != "owner":
+        raise HTTPException(409, "booked dates can't be removed here")
+    db.delete(block)
+    db.commit()

@@ -38,6 +38,9 @@ class Settings(BaseSettings):
 
     # Per-IP request limits (in-memory; use Redis or the gateway when running >1 replica).
     rate_limit_enabled: bool = True
+    # Multiplies every per-IP limit. Dev/CI run many test logins from one IP, so they relax it;
+    # production must keep 1.
+    rate_limit_scale: float = 1.0
 
     @model_validator(mode="after")
     def _refuse_unsafe_production(self):
@@ -53,6 +56,10 @@ class Settings(BaseSettings):
             problems.append("KYC_AUTO_APPROVE must be false")
         if not self.rate_limit_enabled:
             problems.append("RATE_LIMIT_ENABLED must be true")
+        if self.rate_limit_scale > 1:
+            problems.append("RATE_LIMIT_SCALE must be 1 or lower")
+        if self.otp_max_per_hour > 10:
+            problems.append("OTP_MAX_PER_HOUR must be 10 or lower")
         if any("localhost" in o or "127.0.0.1" in o for o in self.cors_origins):
             problems.append("CORS_ORIGINS must list your real site, not localhost")
         if problems:

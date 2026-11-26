@@ -1,7 +1,19 @@
 from datetime import date, datetime
 
 from geoalchemy2 import Geography
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -35,6 +47,9 @@ class User(Base):
     mode: Mapped[str | None] = mapped_column(String(10))
 
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    # Bumped on logout-everywhere / password or phone change: every older session stops working.
+    token_version: Mapped[int] = mapped_column(default=0, server_default=text("0"))
 
 
 class OtpCode(Base):
@@ -83,8 +98,9 @@ class Item(Base):
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     category: Mapped[str] = mapped_column(String(60), index=True)
-    price_per_day: Mapped[float] = mapped_column(Numeric(10, 2))
-    deposit: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # Money is stored as integer paise (never floats). The API speaks whole rupees.
+    price_per_day_paise: Mapped[int] = mapped_column(BigInteger)
+    deposit_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     # Exact spot: private to the owner (shared after a booking). Never used in public queries.
     location = mapped_column(Point, nullable=False)
     # Randomly shifted 150-400 m, fixed at creation. All public search/map/distance uses this.
@@ -96,6 +112,26 @@ class Item(Base):
     photos: Mapped[list["ItemPhoto"]] = relationship(
         back_populates="item", cascade="all, delete-orphan", order_by="ItemPhoto.id"
     )
+    blocks: Mapped[list["ItemBlock"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan", order_by="ItemBlock.start_date"
+    )
+
+
+class ItemBlock(Base):
+    """Dates an item can't be rented (owner blocked them; later also confirmed bookings).
+    Inclusive range: start_date..end_date."""
+
+    __tablename__ = "item_blocks"
+    __table_args__ = (CheckConstraint("end_date >= start_date", name="ck_item_blocks_order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(20), default="owner", server_default=text("'owner'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    item: Mapped["Item"] = relationship(back_populates="blocks")
 
 
 class ItemPhoto(Base):
@@ -119,7 +155,7 @@ class RentalRequest(Base):
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     category: Mapped[str] = mapped_column(String(60), index=True)
-    max_price_per_day: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    max_price_per_day_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     location = mapped_column(Point, nullable=False)          # private
     public_location = mapped_column(Point, nullable=False)   # shifted, used publicly
     radius_km: Mapped[float] = mapped_column(Numeric(6, 2), default=5)

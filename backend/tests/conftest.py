@@ -20,6 +20,9 @@ os.environ["KYC_AUTO_APPROVE"] = "false"
 os.environ["OTP_DEV_MODE"] = "true"
 os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly in test_security.py
 os.environ["ENVIRONMENT"] = "test"
+# Pin limits so tests behave the same whatever the container (dev compose relaxes them).
+os.environ["RATE_LIMIT_SCALE"] = "1"
+os.environ["OTP_MAX_PER_HOUR"] = "5"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -52,6 +55,15 @@ def _set_user(user_id: int, **fields):
         db.commit()
 
 
+@pytest.fixture(autouse=True)
+def _no_shared_cookies(client):
+    """Most tests act like API clients (Bearer). Logins now also set a session cookie, which the
+    shared TestClient would carry into later requests; drop it so 'not logged in' checks stay honest."""
+    client.cookies.clear()
+    yield
+    client.cookies.clear()
+
+
 @pytest.fixture
 def make_user(client):
     """Register a user. By default they are fully onboarded (profile + verified KYC + role)
@@ -61,6 +73,7 @@ def make_user(client):
             "name": name, "email": f"{uuid.uuid4().hex}@example.com", "password": "secret-pass-1",
         })
         assert r.status_code == 201, r.text
+        client.cookies.clear()  # this helper models an API client using the Bearer token
         body = r.json()
         uid = body["user"]["id"]
         if onboarded:
