@@ -5,13 +5,8 @@ import { Banner } from '../components/ui'
 const DOC_LABEL = { aadhaar: 'Aadhaar', pan: 'PAN', driving_licence: 'Driving licence', passport: 'Passport' }
 
 function PrivateImage({ id, which, alt }: { id: number; which: 'doc_front' | 'selfie'; alt: string }) {
-  const [src, setSrc] = useState<string | null>(null)
-  useEffect(() => {
-    let url: string | null = null
-    api.adminKycImage(id, which).then((u) => { url = u; setSrc(u) }).catch(() => setSrc(null))
-    return () => { if (url) URL.revokeObjectURL(url) }
-  }, [id, which])
-  return src ? <img className="kyc-img" src={src} alt={alt} /> : <div className="kyc-img skeleton" />
+  // Served only to admins; the session cookie authorises the request.
+  return <img className="kyc-img" src={api.adminKycImageUrl(id, which)} alt={alt} referrerPolicy="no-referrer" />
 }
 
 export function AdminKyc({ onBack }: { onBack: () => void }) {

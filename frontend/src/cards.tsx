@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { CATEGORY_META, type Item, type WantedRequest } from './api'
 import { PinIcon } from './components/icons'
 import { Avatar } from './components/ui'
@@ -7,16 +8,16 @@ export function ItemCard({ item, children }: { item: Item; children?: ReactNode 
   const cat = CATEGORY_META[item.category]
   return (
     <article className="item-card">
-      <div className="item-media">
+      <Link to={`/items/${item.id}`} className="item-media" aria-label={item.title}>
         {item.photos[0]
           ? <img src={item.photos[0]} alt={item.title} loading="lazy" />
           : <span className="item-media-empty">{cat?.emoji ?? '📦'}</span>}
         {item.distance_km !== null && <span className="badge-float" title="Approximate: exact spot is shared after booking"><PinIcon size={13} /> ≈{item.distance_km} km</span>}
         {item.photos.length > 1 && <span className="badge-float right">+{item.photos.length - 1}</span>}
-      </div>
+      </Link>
       <div className="item-body">
         <div className="item-title-row">
-          <h3>{item.title}</h3>
+          <h3><Link to={`/items/${item.id}`} className="title-link">{item.title}</Link></h3>
           <span className="price">₹{item.price_per_day}<small>/day</small></span>
         </div>
         <p className="muted small">{cat?.label ?? item.category}{item.area_name && ` · ${item.area_name}`}</p>
@@ -37,7 +38,7 @@ export function RequestCard({ req, children }: { req: WantedRequest; children?: 
       <div className="req-head">
         <span className="req-emoji">{cat?.emoji ?? '📦'}</span>
         <div>
-          <h3>{req.title}</h3>
+          <h3><Link to={`/requests/${req.id}`} className="title-link">{req.title}</Link></h3>
           <p className="muted small">
             <Avatar name={req.requester_name} size={18} /> {req.requester_name}
             {req.area_name && ` · ${req.area_name}`}

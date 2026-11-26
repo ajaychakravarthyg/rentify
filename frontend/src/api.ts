@@ -22,7 +22,10 @@ export type Item = {
   id: number; owner_id: number; owner_name: string; title: string; description: string
   category: string; price_per_day: number; deposit: number; location: GeoPoint
   area_name: string; photos: string[]; location_approximate: boolean; distance_km: number | null
+  owner_avatar: string | null; owner_area: string; owner_since: string | null
 }
+
+export type Block = { id: number; start_date: string; end_date: string; reason: string }
 
 export type WantedRequest = {
   id: number; requester_id: number; requester_name: string; title: string; description: string
@@ -31,21 +34,10 @@ export type WantedRequest = {
   distance_km: number | null
 }
 
-const TOKEN_KEY = 'rentify_token'
-
-function readToken(): string | null {
-  try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
-}
-
-export function setToken(token: string | null) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token)
-    else localStorage.removeItem(TOKEN_KEY)
-  } catch { /* storage unavailable: stay logged in for this tab only */ }
-  memoryToken = token
-}
-
-let memoryToken = readToken()
+// The session lives in an httpOnly cookie set by the API: JavaScript never sees the token.
+// This flag only remembers whether we believe we're logged in, to report expiry once.
+let sessionActive = false
+export function markSession(active: boolean) { sessionActive = active }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
@@ -54,12 +46,14 @@ export class ApiError extends Error {
 async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (!(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  if (memoryToken) headers.set('Authorization', `Bearer ${memoryToken}`)
+  // CSRF guard: the API rejects cookie-authenticated writes without this header,
+  // and other websites can't add custom headers to requests to our origin.
+  headers.set('X-Rentify-CSRF', '1')
 
-  const res = await fetch(`/api${path}`, { ...init, headers })
-  if (res.status === 401 && memoryToken) {
-    // Session expired or revoked: drop it and let the app return to the login screen.
-    setToken(null)
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 401 && sessionActive) {
+    // Session expired or revoked elsewhere: return to the login screen.
+    sessionActive = false
     window.dispatchEvent(new Event('rentify:logged-out'))
   }
   if (!res.ok) {
@@ -83,7 +77,6 @@ type TokenOut = { access_token: string; user: User }
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
 export const api = {
-  hasToken: () => !!memoryToken,
   register: (b: { name: string; email: string; password: string }) => http<TokenOut>('/auth/register', post(b)),
   login: (b: { email: string; password: string }) => http<TokenOut>('/auth/login', post(b)),
   otpRequest: (phone: string) => http<{ sent: boolean; resend_in: number; dev_code: string | null }>('/auth/otp/request', post({ phone })),
@@ -91,6 +84,7 @@ export const api = {
     http<{ is_new: boolean; access_token: string | null; user: User | null; signup_token: string | null }>('/auth/otp/verify', post({ phone, code })),
   otpSignup: (b: { signup_token: string; name: string; email: string }) => http<TokenOut>('/auth/otp/signup', post(b)),
   me: () => http<User>('/auth/me'),
+  logout: () => http<void>('/auth/logout', { method: 'POST' }),
 
   updateProfile: (b: ProfileInput) => http<User>('/me/profile', { method: 'PUT', body: JSON.stringify(b) }),
   uploadAvatar: (file: File) => {
@@ -103,15 +97,14 @@ export const api = {
   adminKyc: (status: 'pending' | 'verified' | 'rejected' = 'pending') => http<AdminKyc[]>(`/admin/kyc?status=${status}`),
   adminApprove: (id: number) => http<AdminKyc>(`/admin/kyc/${id}/approve`, { method: 'POST' }),
   adminReject: (id: number, reason: string) => http<AdminKyc>(`/admin/kyc/${id}/reject`, post({ reason })),
-  /** Private KYC images need the auth header, so fetch them as blobs. */
-  adminKycImage: async (id: number, which: 'doc_front' | 'selfie') => {
-    const res = await fetch(`/api/admin/kyc/${id}/file/${which}`, {
-      headers: memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {},
-    })
-    if (!res.ok) throw new ApiError(res.status, res.statusText)
-    return URL.createObjectURL(await res.blob())
-  },
+  /** Private KYC image URL: the session cookie authorises it, so a plain <img> works. */
+  adminKycImageUrl: (id: number, which: 'doc_front' | 'selfie') => `/api/admin/kyc/${id}/file/${which}`,
 
+  getItem: (id: number) => http<Item>(`/items/${id}`),
+  getRequest: (id: number) => http<WantedRequest>(`/requests/${id}`),
+  itemBlocks: (id: number) => http<Block[]>(`/items/${id}/blocks`),
+  addBlock: (id: number, start_date: string, end_date: string) => http<Block>(`/items/${id}/blocks`, post({ start_date, end_date })),
+  removeBlock: (id: number, blockId: number) => http<void>(`/items/${id}/blocks/${blockId}`, { method: 'DELETE' }),
   searchItems: (p: GeoPoint & { radius_km: number; category?: string; q?: string }) =>
     http<Item[]>(`/items?${qs(p)}`),
   searchRequests: (p: GeoPoint & { radius_km: number; category?: string }) =>

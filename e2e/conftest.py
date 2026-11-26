@@ -52,12 +52,12 @@ def enter_dev_otp(pg: Page) -> None:
 
 
 def login_as(pg: Page, email: str, password: str = "demo-password") -> None:
-    """Fast login for tests that aren't about login: get a token from the API and set the session.
+    """Fast login for tests that aren't about login: log in through the API (sets the session cookie).
     (OTP login has its own tests; repeating it here would also trip the 30 s resend cooldown.)"""
+    # page.request shares the browser context's cookie jar, so the session cookie lands in the browser.
     r = pg.request.post(f"{BASE_URL}/api/auth/login", data={"email": email, "password": password})
     assert r.ok, r.text()
-    pg.evaluate("t => localStorage.setItem('rentify_token', t)", r.json()["access_token"])
-    pg.reload()
+    pg.goto(BASE_URL)
     pg.wait_for_selector(".shell")
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorText, setToken, type User } from '../api'
+import { api, errorText, type User } from '../api'
 import { AuthBackground } from '../components/AuthBackground'
 import { HeroAnimation } from '../components/HeroAnimation'
 import { ArrowLeftIcon, Logo } from '../components/icons'
@@ -68,7 +68,8 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
     setBusy(true); setErr('')
     try { await fn() } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
   }
-  const finish = (token: string, u: User) => { setToken(token); onAuthed(u) }
+  // The API has set an httpOnly session cookie; the token in the body is for non-browser clients.
+  const finish = (_token: string, u: User) => onAuthed(u)
 
   const sendOtp = () => run(async () => {
     const r = await api.otpRequest(phone)

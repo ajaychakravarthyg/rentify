@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, CATEGORIES, CATEGORY_META, errorText, type GeoPoint } from './api'
 import { Banner, Field } from './components/ui'
 
-export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind: 'item' | 'request'; defaultArea: string; onDone: () => void }) {
+export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind: 'item' | 'request'; defaultArea: string; onDone: (path: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -19,14 +19,15 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
           price_per_day: Number(f.price), deposit: Number(f.deposit || 0), location: at, area_name: f.area,
         })
         for (const file of files) await api.uploadPhoto(item.id, file)
+        onDone(`/items/${item.id}`)
       } else {
-        await api.createRequest({
+        const req = await api.createRequest({
           title: f.title, description: f.description, category,
           max_price_per_day: f.price ? Number(f.price) : null, radius_km: Number(f.radius || 5),
           location: at, area_name: f.area, needed_from: f.from || null, needed_to: f.to || null,
         })
+        onDone(`/requests/${req.id}`)
       }
-      onDone()
     } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
   }
 
@@ -57,8 +58,8 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
       </Field>
       {kind === 'item' ? (
         <div className="grid-2">
-          <Field label="Price per day (₹)"><input name="price" type="number" min="1" required inputMode="numeric" /></Field>
-          <Field label="Refundable deposit (₹)"><input name="deposit" type="number" min="0" inputMode="numeric" /></Field>
+          <Field label="Price per day (₹)"><input name="price" type="number" min="1" step="1" required inputMode="numeric" /></Field>
+          <Field label="Refundable deposit (₹)"><input name="deposit" type="number" min="0" step="1" inputMode="numeric" /></Field>
         </div>
       ) : (
         <>

@@ -94,6 +94,8 @@ Review the generated file in `backend/alembic/versions/` before committing.
 | Listings reveal home addresses | Every item/request has a private exact point and a **public point shifted 150–400 m** (random, fixed at creation). All search, distances, matching and the map use only the public point, so the exact spot can't be found by searching around it. Owners see their own exact location. |
 | Photo metadata (GPS) | Every upload is decoded and **re-encoded with Pillow**: EXIF/GPS stripped, fake/polyglot files rejected, >40 MP refused, resized to ≤2048 px. |
 | Brute force / SMS pumping | Per-IP rate limits on login, register, OTP request/verify/sign-up, uploads and search (`app/services/ratelimit.py`, in-memory: use Redis or the gateway with >1 replica), on top of per-number OTP limits. |
+| Session theft | Browser sessions use an **httpOnly, SameSite=Lax cookie** (JavaScript never sees the token). Cookie-authenticated writes also need an `X-Rentify-CSRF` header. **Logout revokes every existing token** (per-user `token_version`). Bearer tokens still work for API/mobile clients. |
+| Money rounding | Prices and deposits are stored as **integer paise**; the API accepts and returns whole rupees (decimals are rejected). |
 | Running prod with dev settings | `ENVIRONMENT=production` **refuses to start** with a default/short `JWT_SECRET`, `OTP_DEV_MODE`, `KYC_AUTO_APPROVE`, disabled rate limits or localhost CORS. API docs are hidden in production. |
 | KYC data | Only last 4 digits of ID numbers; images private (admin-only); admins can't approve their own KYC; orphaned files cleaned up on failure. |
 | Dependencies | `pip-audit` and `npm audit` run in CI. |
@@ -137,6 +139,7 @@ CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), th
 | POST | `/api/auth/otp/verify` | `{phone, code}` → login token, or `is_new` + `signup_token` |
 | POST | `/api/auth/otp/signup` | `{signup_token, name, email}` → creates the account |
 | POST | `/api/auth/register` | Sign up with email + password → returns a JWT |
+| POST | `/api/auth/logout` | End the session and revoke all tokens 🔒 |
 | POST | `/api/auth/login` | Log in → returns a JWT |
 | GET | `/api/auth/me` | Current user + `onboarding_step` (profile → kyc → kyc_pending → mode → done) 🔒 |
 | PUT | `/api/me/profile` | Save profile 🔒 |
@@ -150,10 +153,14 @@ CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), th
 | GET | `/api/me/items` | My listings (owner mode) 🔒 |
 | GET | `/api/me/requests` | My wanted posts (renter mode) 🔒 |
 | POST | `/api/items` | List an item for rent 🔒 |
-| GET | `/api/items/{id}` | One item |
+| GET | `/api/items/{id}` | One item (with owner name, avatar, area, member since) |
+| GET | `/api/items/{id}/blocks` | Unavailable date ranges |
+| POST | `/api/items/{id}/blocks` | Block dates `{start_date, end_date}` (owner) 🔒 |
+| DELETE | `/api/items/{id}/blocks/{block_id}` | Unblock (owner) 🔒 |
+| GET | `/api/requests/{id}` | One wanted post |
 | DELETE | `/api/items/{id}` | Delete your item 🔒 |
 | POST | `/api/items/{id}/photos` | Upload a photo to your item (JPEG/PNG/WebP, ≤ 5 MB, ≤ 8 per item) 🔒 |
-| GET | `/api/items?lat=&lng=&radius_km=&category=&q=` | Items near a point |
+| GET | `/api/items?lat=&lng=&radius_km=&category=&q=&available_from=&available_to=` | Items near a point (optionally free on those dates) |
 | GET | `/api/items/{id}/matching-requests` | Wanted posts this item could fill |
 | POST | `/api/requests` | Post a "wanted" request 🔒 |
 | GET | `/api/requests?lat=&lng=&radius_km=&category=` | Wanted posts near a point |
@@ -172,6 +179,8 @@ CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), th
 | `KYC_DIR` | `kyc_private` | Private KYC files. Must never be publicly served |
 | `KYC_AUTO_APPROVE` | `false` | `true` approves KYC instantly (local testing only) |
 | `OTP_DEV_MODE` | `false` | `true` returns the OTP to the client. **Never in production** |
+| `RATE_LIMIT_SCALE` | `1` | Multiplies per-IP limits (dev compose: 20). Production refuses > 1 |
+| `OTP_MAX_PER_HOUR` | `5` | OTP codes per number per hour (dev compose: 50). Production refuses > 10 |
 
 ## Roadmap
 
@@ -180,6 +189,9 @@ CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), th
 - [x] Photo uploads (local disk)
 - [x] Alembic migrations
 - [x] Renter / Owner mode switch for every account
+- [x] Real URLs (react-router): item and request pages, deep links, back button
+- [x] Availability calendar: owners block dates; dated search and matching skip unavailable items
+- [x] httpOnly cookie sessions with CSRF protection and logout revocation; money as integer paise
 - [x] App-style redesign: onboarding (profile → KYC → role), bottom nav, map hover cards
 - [x] KYC with admin review queue
 - [ ] Real KYC provider (DigiLocker / Aadhaar OTP)

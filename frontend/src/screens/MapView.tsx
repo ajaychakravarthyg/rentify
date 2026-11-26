@@ -2,12 +2,10 @@ import { useEffect } from 'react'
 import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { Link } from 'react-router-dom'
 import { CATEGORY_META, type GeoPoint, type Item, type Mode, type WantedRequest } from '../api'
+import { TILE_ATTRIBUTION, TILE_URL } from '../lib/map'
 
-// OpenStreetMap's public tiles are fine for development but their usage policy forbids
-// production traffic. Set VITE_TILE_URL / VITE_TILE_ATTRIBUTION to a provider (MapTiler, Stadia…).
-const TILE_URL = import.meta.env.VITE_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-const TILE_ATTRIBUTION = import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; OpenStreetMap contributors'
 
 const youIcon = L.divIcon({ className: 'you-pin', iconSize: [18, 18] })
 
@@ -76,13 +74,13 @@ export function MapView({ mode, center, onCenter, items, wanted, radius, onRadiu
         {mode === 'renter' && items.map((i, n) => (
           <Marker key={`i${i.id}-${radius}`} position={[i.location.lat, i.location.lng]} icon={priceIcon(i.price_per_day, n)}>
             <Tooltip direction="top" offset={[0, -30]} opacity={1} className="map-tip"><ItemTip i={i} /></Tooltip>
-            <Popup className="map-pop"><ItemTip i={i} /></Popup>
+            <Popup className="map-pop"><ItemTip i={i} /><Link className="pop-link" to={`/items/${i.id}`}>View details →</Link></Popup>
           </Marker>
         ))}
         {mode === 'owner' && wanted.map((w, n) => (
           <Marker key={`w${w.id}-${radius}`} position={[w.location.lat, w.location.lng]} icon={wantIcon(n)}>
             <Tooltip direction="top" offset={[0, -30]} opacity={1} className="map-tip"><WantTip w={w} /></Tooltip>
-            <Popup className="map-pop"><WantTip w={w} /></Popup>
+            <Popup className="map-pop"><WantTip w={w} /><Link className="pop-link" to={`/requests/${w.id}`}>View request →</Link></Popup>
           </Marker>
         ))}
       </MapContainer>

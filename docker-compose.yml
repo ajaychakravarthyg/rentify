@@ -25,6 +25,9 @@ services:
       KYC_AUTO_APPROVE: "false"
       # No SMS provider yet: show the OTP on screen and in the backend log. Never enable in production.
       OTP_DEV_MODE: "true"
+      # Dev/CI log in many times from one machine; production refuses these relaxed values.
+      RATE_LIMIT_SCALE: "20"
+      OTP_MAX_PER_HOUR: "50"
     command: ["./start.sh", "--reload"]
     user: root   # bind-mounted source is owned by your host user
     restart: on-failure
