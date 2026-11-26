@@ -12,18 +12,21 @@ services:
       interval: 3s
       retries: 20
 
+  # Local development. For production use docker-compose.prod.yml.
   backend:
     build: ./backend
     environment:
+      ENVIRONMENT: development
       DATABASE_URL: postgresql+psycopg://rentify:rentify@db:5432/rentify
-      JWT_SECRET: dev-only-change-me
+      JWT_SECRET: dev-only-insecure-secret-change-me-in-production
       UPLOAD_DIR: /data/uploads
       KYC_DIR: /data/kyc            # private; not served by the web server
       # true = approve KYC instantly (handy when testing alone). false = an admin reviews it.
       KYC_AUTO_APPROVE: "false"
       # No SMS provider yet: show the OTP on screen and in the backend log. Never enable in production.
       OTP_DEV_MODE: "true"
-    command: ./start.sh --reload
+    command: ["./start.sh", "--reload"]
+    user: root   # bind-mounted source is owned by your host user
     restart: on-failure
     volumes:
       - ./backend:/app
@@ -34,7 +37,9 @@ services:
       db: { condition: service_healthy }
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
     environment:
       API_URL: http://backend:8000
     volumes: [./frontend/src:/app/src]

@@ -1,0 +1,72 @@
+# Production-style stack. Usage:
+#   cp .env.example .env   # fill in real values
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# Put a TLS-terminating proxy / load balancer in front of port 8080.
+name: rentify-prod
+
+x-backend-env: &backend-env
+  ENVIRONMENT: production
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
+  UPLOAD_DIR: /data/uploads
+  KYC_DIR: /data/kyc
+  OTP_DEV_MODE: "false"
+  KYC_AUTO_APPROVE: "false"
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    # No ports: only reachable from the backend on the internal network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER}"]
+      interval: 5s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "false"
+      FORWARDED_ALLOW_IPS: "*"   # only nginx can reach the backend (no published port)
+    volumes:
+      - uploads:/data/uploads
+      - kyc:/data/kyc
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status == 200 else 1)"]
+      interval: 10s
+      retries: 6
+
+  frontend:
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        VITE_TILE_URL: ${VITE_TILE_URL:-}
+        VITE_TILE_ATTRIBUTION: ${VITE_TILE_ATTRIBUTION:-}
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-8080}:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  uploads:
+  kyc:   # contains ID documents: back it up encrypted, restrict access

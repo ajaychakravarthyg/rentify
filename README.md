@@ -87,6 +87,29 @@ docker compose exec backend alembic upgrade head
 ```
 Review the generated file in `backend/alembic/versions/` before committing.
 
+## Security & privacy
+
+| Risk | What we do |
+|---|---|
+| Listings reveal home addresses | Every item/request has a private exact point and a **public point shifted 150–400 m** (random, fixed at creation). All search, distances, matching and the map use only the public point, so the exact spot can't be found by searching around it. Owners see their own exact location. |
+| Photo metadata (GPS) | Every upload is decoded and **re-encoded with Pillow**: EXIF/GPS stripped, fake/polyglot files rejected, >40 MP refused, resized to ≤2048 px. |
+| Brute force / SMS pumping | Per-IP rate limits on login, register, OTP request/verify/sign-up, uploads and search (`app/services/ratelimit.py`, in-memory: use Redis or the gateway with >1 replica), on top of per-number OTP limits. |
+| Running prod with dev settings | `ENVIRONMENT=production` **refuses to start** with a default/short `JWT_SECRET`, `OTP_DEV_MODE`, `KYC_AUTO_APPROVE`, disabled rate limits or localhost CORS. API docs are hidden in production. |
+| KYC data | Only last 4 digits of ID numbers; images private (admin-only); admins can't approve their own KYC; orphaned files cleaned up on failure. |
+| Dependencies | `pip-audit` and `npm audit` run in CI. |
+
+## Production deployment
+
+```bash
+cp .env.example .env     # set POSTGRES_PASSWORD, JWT_SECRET, CORS_ORIGINS, VITE_TILE_URL
+docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+```
+
+- nginx serves the built frontend with security headers (CSP, frame/referrer/permissions policies) and proxies `/api` + `/uploads`
+- migrations run once in a `migrate` service before the backend starts; the backend runs as a non-root user
+- Postgres has no published port; put a TLS proxy/load balancer in front of `HTTP_PORT` and enable HSTS in `frontend/nginx.conf`
+- **Still to do before real users:** SMS provider for OTP, S3/R2 for photos, a map tile provider, Postgres + volume backups (the `kyc` volume holds ID documents: encrypt and restrict it), monitoring
+
 ## Run backend tests
 
 ```bash
@@ -94,6 +117,17 @@ docker compose exec backend pytest -q
 ```
 
 Tests use a separate `rentify_test` database and a temp upload folder, so they never touch your dev data.
+Lint: `docker compose exec backend ruff check .`
+
+## Browser (end-to-end) tests
+
+```bash
+docker compose exec backend python scripts/seed.py
+docker run --rm --network host -v "$PWD/e2e:/e2e" mcr.microsoft.com/playwright/python:v1.49.1-noble \
+  sh -c "pip install -q pytest==8.3.4 playwright==1.49.1 && cd /e2e && pytest -q"
+```
+
+CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), these browser tests, and a production image build on every push.
 
 ## API (so far)
 
@@ -133,7 +167,7 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 | Var | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | local postgres | |
-| `JWT_SECRET` | `dev-only-change-me` | **Must** be set to a long random value outside dev |
+| `JWT_SECRET` | dev-only placeholder | **Must** be set to a long random value outside dev |
 | `UPLOAD_DIR` | `uploads` | Public photos (items, avatars); move to S3/R2 for production |
 | `KYC_DIR` | `kyc_private` | Private KYC files. Must never be publicly served |
 | `KYC_AUTO_APPROVE` | `false` | `true` approves KYC instantly (local testing only) |

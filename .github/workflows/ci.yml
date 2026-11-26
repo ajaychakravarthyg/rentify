@@ -11,22 +11,57 @@ jobs:
         image: postgis/postgis:16-3.4
         env: { POSTGRES_USER: rentify, POSTGRES_PASSWORD: rentify, POSTGRES_DB: rentify }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U rentify" --health-interval 3s --health-retries 20
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U rentify" --health-interval 3s --health-retries 20
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
+      - run: ruff check .
       - run: pytest -q
+      - name: Dependency vulnerability scan
+        run: pip install pip-audit==2.7.3 && pip-audit -r requirements.txt
 
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start the dev stack
+        run: docker compose up -d --build
+      - name: Wait for backend and frontend
+        run: |
+          for i in $(seq 1 60); do curl -sf localhost:8000/health && curl -sf localhost:5173 >/dev/null && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: Seed demo data
+        run: docker compose exec -T backend python scripts/seed.py
+      - name: Browser tests
+        run: |
+          docker run --rm --network host -v "$PWD/e2e:/e2e" mcr.microsoft.com/playwright/python:v1.49.1-noble \
+            sh -c "pip install -q pytest==8.3.4 playwright==1.49.1 && cd /e2e && pytest -q"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+
+  prod-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Production images build
+        run: |
+          printf 'POSTGRES_USER=r\nPOSTGRES_PASSWORD=p\nPOSTGRES_DB=r\nJWT_SECRET=%s\nCORS_ORIGINS=["https://x.example"]\n' \
+            "$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" > .env
+          docker compose -f docker-compose.prod.yml --env-file .env build
