@@ -10,19 +10,35 @@ import { TILE_ATTRIBUTION, TILE_URL } from '../lib/map'
 const youIcon = L.divIcon({ className: 'you-pin', iconSize: [18, 18] })
 
 // Price-tag pins that "pop" in one after another. Only numbers go into the HTML.
+// Icons are cached: a new icon object on every render makes react-leaflet swap the pin's DOM,
+// which closes any open hover card and replays the drop-in animation.
+const iconCache = new Map<string, L.DivIcon>()
+
 function priceIcon(price: number, i: number) {
-  return L.divIcon({
-    className: 'price-pin-wrap',
-    html: `<div class="price-pin" style="animation-delay:${i * 70}ms">₹${Math.round(price)}</div>`,
-    iconSize: [64, 30], iconAnchor: [32, 30],
-  })
+  const key = `p:${Math.round(price)}:${i}`
+  let icon = iconCache.get(key)
+  if (!icon) {
+    icon = L.divIcon({
+      className: 'price-pin-wrap',
+      html: `<div class="price-pin" style="animation-delay:${i * 70}ms">₹${Math.round(price)}</div>`,
+      iconSize: [64, 30], iconAnchor: [32, 30],
+    })
+    iconCache.set(key, icon)
+  }
+  return icon
 }
 function wantIcon(i: number) {
-  return L.divIcon({
-    className: 'price-pin-wrap',
-    html: `<div class="want-pin2" style="animation-delay:${i * 70}ms"><span>?</span></div>`,
-    iconSize: [30, 30], iconAnchor: [15, 30],
-  })
+  const key = `w:${i}`
+  let icon = iconCache.get(key)
+  if (!icon) {
+    icon = L.divIcon({
+      className: 'price-pin-wrap',
+      html: `<div class="want-pin2" style="animation-delay:${i * 70}ms"><span>?</span></div>`,
+      iconSize: [30, 30], iconAnchor: [15, 30],
+    })
+    iconCache.set(key, icon)
+  }
+  return icon
 }
 
 function Sync({ center, onPick }: { center: GeoPoint; onPick: (p: GeoPoint) => void }) {

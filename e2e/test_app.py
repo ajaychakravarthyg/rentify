@@ -6,8 +6,13 @@ def test_map_pins_show_details_on_hover(page):
     page.click(".sidebar >> text=Map")
     pin = page.locator(".price-pin").first
     pin.wait_for()
+    # Pins drop in with a short animation; hovering one mid-drop makes it slide out from under the
+    # pointer (Leaflet then rightly closes the card). Wait until every pin has settled.
+    page.wait_for_function("""() => [...document.querySelectorAll('.price-pin')]
+        .every(el => el.getAnimations().every(a => a.playState === 'finished'))""")
     pin.hover()
-    tip = page.locator(".map-tip")
+    # Overlapping pins can leave another card open; the newest tooltip is the hovered pin's.
+    tip = page.locator(".map-tip").last
     tip.wait_for()
     assert "₹" in tip.inner_text() and "Approximate location" in tip.inner_text()
     # The card must sit just above the pin, not at the map's corner (regression: an animation once broke

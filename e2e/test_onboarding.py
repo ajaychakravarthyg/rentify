@@ -106,3 +106,6 @@ def test_browse_freely_verify_only_when_posting(browser, page):
     page.click("button:has-text('Publish listing')")
     page.wait_for_url("**/items/*")
     page.wait_for_selector("text=Verified Owner Tripod")
+    # clean up so repeated runs don't pile listings onto the same spot in the dev database
+    item_id = page.url.rstrip("/").rsplit("/", 1)[1]
+    assert page.request.delete(f"{BASE_URL}/api/items/{item_id}", headers={"X-Rentify-CSRF": "1"}).ok
