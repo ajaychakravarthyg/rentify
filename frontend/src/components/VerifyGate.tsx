@@ -12,7 +12,7 @@ export function VerifyGate({ user, next, action }: { user: User; next: string; a
       <p className="muted">
         {pending
           ? "We'll unlock posting as soon as it's approved, usually within 24 hours. You can keep browsing meanwhile."
-          : 'A one-time check that keeps Rentify safe for owners and renters. It takes about two minutes.'}
+          : 'A one-time check that keeps Rentify safe for lenders and borrowers. It takes about two minutes.'}
       </p>
       {pending
         ? <Link className="btn btn-secondary" to="/">Keep browsing</Link>

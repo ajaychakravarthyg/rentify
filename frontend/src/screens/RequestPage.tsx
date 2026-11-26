@@ -38,7 +38,7 @@ export function RequestPage() {
           <span className="chip-static">{req.max_price_per_day ? `Budget up to ₹${req.max_price_per_day}/day` : 'Open budget'}</span>
           {req.needed_from && <span className="chip-static">📅 {req.needed_from}{req.needed_to && ` → ${req.needed_to}`}</span>}
           <span className="chip-static">{cat?.label ?? req.category}</span>
-          <span className="chip-static">Owners within {req.radius_km} km</span>
+          <span className="chip-static">Lenders within {req.radius_km} km</span>
         </div>
         {req.description && <p className="detail-desc">{req.description}</p>}
         <div className="owner-row"><Avatar name={req.requester_name} size={36} />

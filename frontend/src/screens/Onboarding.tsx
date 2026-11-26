@@ -4,6 +4,7 @@ import { Logo, LogoutIcon, PinIcon } from '../components/icons'
 import { Backdrop } from '../components/Backdrop'
 import { Banner, Field, Steps } from '../components/ui'
 import { CITY_NAMES, currentPosition, nearestCity } from '../lib/cities'
+import { ROLES } from '../lib/roles'
 
 /** Quick start after login: where are you (optional) -> renter or owner. No ID check here. */
 export function Onboarding({ user, onUser, onLogout }: { user: User; onUser: (u: User) => void; onLogout: () => void }) {
@@ -90,8 +91,8 @@ export function RolePicker({ onPicked, current }: { onPicked: (u: User) => void;
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const roles: { id: Mode; emoji: string; title: string; text: string }[] = [
-    { id: 'renter', emoji: '🧳', title: 'I want to rent', text: 'Find things nearby for a day or a week, and post what you need.' },
-    { id: 'owner', emoji: '🏠', title: 'I want to lend', text: 'Earn from things you own and see what people nearby are looking for.' },
+    { id: 'renter', emoji: ROLES.renter.emoji, title: ROLES.renter.title, text: ROLES.renter.blurb },
+    { id: 'owner', emoji: ROLES.owner.emoji, title: ROLES.owner.title, text: ROLES.owner.blurb },
   ]
   async function go() {
     if (!choice) return

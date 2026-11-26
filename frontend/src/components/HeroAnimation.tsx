@@ -43,7 +43,7 @@ export function HeroAnimation() {
           )}
           {scene === 1 && (
             <div className="scene chat">
-              <div className="chat-head"><span className="mini-thumb" style={{ background: 'linear-gradient(135deg,#f59e0b,#db2777)' }}>P</span><b>Priya</b><small>Owner · verified ✓</small></div>
+              <div className="chat-head"><span className="mini-thumb" style={{ background: 'linear-gradient(135deg,#f59e0b,#db2777)' }}>P</span><b>Priya</b><small>Lender · verified ✓</small></div>
               <div className="bubble me pop" style={{ animationDelay: '150ms' }}>Hi! Is the DSLR free this Sat–Sun?</div>
               <div className="bubble them typing pop" style={{ animationDelay: '900ms' }}><i /><i /><i /></div>
               <div className="bubble them pop" style={{ animationDelay: '1700ms' }}>Yes 🙂 ₹600/day. Pickup in Indiranagar.</div>

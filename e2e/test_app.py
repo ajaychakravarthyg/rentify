@@ -3,13 +3,16 @@ from conftest import login_as
 
 def test_map_pins_show_details_on_hover(page):
     login_as(page, "rahul@demo.rentify")  # renter
-    page.click(".sidebar >> text=Map")
+    page.click(".topnav a[href='/map']")
     pin = page.locator(".price-pin").first
     pin.wait_for()
-    # Pins drop in with a short animation; hovering one mid-drop makes it slide out from under the
-    # pointer (Leaflet then rightly closes the card). Wait until every pin has settled.
-    page.wait_for_function("""() => [...document.querySelectorAll('.price-pin')]
-        .every(el => el.getAnimations().every(a => a.playState === 'finished'))""")
+    # The map swoops in and pins drop in; hovering mid-animation makes the pin slide out from under
+    # the pointer (Leaflet then rightly closes the card). Wait for the fly-in and every pin to settle.
+    page.wait_for_selector(".leaflet-container[data-ready='1']")
+    # (ignore endless animations, e.g. the spotlight tour's bobbing pin, which never "finish")
+    page.wait_for_function("""() => [...document.querySelectorAll('.pin3d, .price-pin')]
+        .every(el => el.getAnimations().every(a =>
+            a.playState === 'finished' || a.effect.getTiming().iterations === Infinity))""")
     pin.hover()
     # Overlapping pins can leave another card open; the newest tooltip is the hovered pin's.
     tip = page.locator(".map-tip").last
@@ -27,9 +30,9 @@ def test_map_pins_show_details_on_hover(page):
 
 def test_switching_role_changes_home(page):
     login_as(page, "rahul@demo.rentify")
-    page.click(".topbar .seg button:has-text('Owner')")
+    page.click(".mode-switch button:has-text('Lend')")
     page.wait_for_selector("text=Wanted near you")
-    page.click(".topbar .seg button:has-text('Renter')")
+    page.click(".mode-switch button:has-text('Borrow')")
     page.wait_for_selector("text=Available near you")
 
 

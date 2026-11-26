@@ -3,6 +3,7 @@ import { api, errorText, type Mode, type User } from '../api'
 import { LogoutIcon, ShieldIcon, SwapIcon } from '../components/icons'
 import { Avatar, Banner } from '../components/ui'
 import { Link } from 'react-router-dom'
+import { ROLES } from '../lib/roles'
 import { LocationForm } from './Onboarding'
 import { ProfileForm } from './Verify'
 
@@ -52,7 +53,7 @@ export function Profile({ user, onUser, onLogout, onAdmin }: {
         <div className="seg" role="radiogroup">
           {(['renter', 'owner'] as Mode[]).map((m) => (
             <button key={m} role="radio" aria-checked={user.mode === m} className={user.mode === m ? 'on' : ''} onClick={() => switchTo(m)}>
-              {m === 'renter' ? '🧳 Renter' : '🏠 Owner'}
+              {ROLES[m].emoji} {ROLES[m].name}
             </button>
           ))}
         </div>

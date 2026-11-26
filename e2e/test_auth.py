@@ -1,6 +1,6 @@
 import time
 
-from conftest import enter_dev_otp, login_by_phone, new_phone
+from conftest import BASE_URL, enter_dev_otp, login_by_phone, new_phone
 
 
 def test_create_an_account_link_switches_forms(page):
@@ -28,7 +28,7 @@ def test_sign_up_with_existing_number_logs_in(page):
     page.click("button:has-text('Continue')")
     enter_dev_otp(page)
     page.wait_for_selector(".shell")
-    assert "Meera" in page.inner_text(".side-user")
+    assert page.request.get(f"{BASE_URL}/api/auth/me").json()["name"] == "Meera"
 
 
 def test_taken_email_can_be_fixed_without_new_otp(page):

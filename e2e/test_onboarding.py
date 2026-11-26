@@ -60,11 +60,11 @@ def test_browse_freely_verify_only_when_posting(browser, page):
     page.wait_for_selector(".verify-nudge")
     page.locator(".req-card a.title-link").first.click()
     page.wait_for_selector(".detail-title")
-    page.click(".sidebar >> text=Map")
+    page.click(".topnav a[href='/map']")
     page.wait_for_selector(".want-pin2")
 
     # posting asks for verification
-    page.click(".sidebar >> text=List an item")
+    page.click(".topnav a[href='/post']")
     page.wait_for_selector("text=Verify your ID to list items")
     page.click("a:has-text('Verify now')")
     page.wait_for_url("**/verify?next=%2Fpost")

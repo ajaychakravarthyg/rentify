@@ -41,8 +41,8 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
       <div className="onb-head left">
         <h1>{kind === 'item' ? 'List an item' : 'Ask for something'}</h1>
         <p className="muted">{kind === 'item'
-          ? 'Renters nearby will see it, and we\'ll show you who is already looking for it.'
-          : 'Owners nearby will see your request. We\'ll also show matching items already listed.'}</p>
+          ? 'Borrowers nearby will see it, and we\'ll show you who is already looking for it.'
+          : 'Lenders nearby will see your request. We\'ll also show matching items already listed.'}</p>
       </div>
       <Field label={kind === 'item' ? 'What are you renting out?' : 'What do you need?'}>
         <input name="title" required maxLength={200} placeholder={kind === 'item' ? 'e.g. Canon 200D DSLR with 50mm lens' : 'e.g. DSLR camera for a wedding'} />
@@ -70,7 +70,7 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
         <>
           <div className="grid-2">
             <Field label="Budget per day (₹)" hint="Optional"><input name="price" type="number" min="1" inputMode="numeric" /></Field>
-            <Field label="Show to owners within">
+            <Field label="Show to lenders within">
               <select name="radius" defaultValue="5">{[2, 5, 10, 25].map((r) => <option key={r} value={r}>{r} km</option>)}</select>
             </Field>
           </div>

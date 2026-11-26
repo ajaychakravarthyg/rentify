@@ -2,6 +2,7 @@ import { CATEGORIES, CATEGORY_META, type Item, type User, type WantedRequest } f
 import { ItemCard, RequestCard } from '../cards'
 import { Link } from 'react-router-dom'
 import { SearchIcon, ShieldIcon } from '../components/icons'
+import { Tilt } from '../components/Tilt'
 
 export function Home({ user, items, wanted, q, onQ, category, onCategory, radius, onRadius, onPost, loading }: {
   user: User; items: Item[]; wanted: WantedRequest[]; q: string; onQ: (v: string) => void
@@ -63,9 +64,9 @@ export function Home({ user, items, wanted, q, onQ, category, onCategory, radius
       {loading && <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="skeleton" />)}</div>}
 
       {!loading && renter && (items.length
-        ? <div className="grid">{items.map((i, n) => <div key={i.id} className="stagger" style={{ '--i': n } as React.CSSProperties}><ItemCard item={i} /></div>)}</div>
+        ? <div className="grid">{items.map((i, n) => <Tilt key={i.id} className="stagger" style={{ '--i': n } as React.CSSProperties}><ItemCard item={i} /></Tilt>)}</div>
         : <div className="empty-state"><span className="emoji-xl">🔍</span><p>Nothing listed here yet.</p>
-            <button className="btn btn-primary" onClick={onPost}>Ask owners nearby</button></div>)}
+            <button className="btn btn-primary" onClick={onPost}>Ask lenders nearby</button></div>)}
 
       {!loading && !renter && (wanted.length
         ? <div className="stack">{wanted.map((w, n) => <div key={w.id} className="stagger" style={{ '--i': n } as React.CSSProperties}><RequestCard req={w} /></div>)}</div>

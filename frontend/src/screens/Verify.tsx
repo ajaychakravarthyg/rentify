@@ -76,7 +76,7 @@ export function ProfileForm({ user, onSaved, submitLabel = 'Continue' }: { user:
     <form className="card-panel form" onSubmit={submit}>
       <div className="onb-head">
         <h1>{submitLabel === 'Save changes' ? 'Edit profile' : 'Your details'}</h1>
-        <p className="muted">This is what owners and renters see when you contact them.</p>
+        <p className="muted">This is what lenders and borrowers see when you contact them.</p>
       </div>
       <div className="avatar-pick">
         <Avatar name={user.name} src={avatar} size={84} />

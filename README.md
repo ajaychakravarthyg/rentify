@@ -9,7 +9,7 @@ owners and requests are matched by category and distance.
 1. **Log in / sign up with your phone**: number → 6-digit OTP → (new numbers only) name + email. Email + password still works as a fallback.
 2. **Where are you?**: "Use my current location" (city detected offline from a built-in list of Indian
    cities, nothing sent anywhere), type city + area, or skip
-3. **Choose a role**: Renter or Owner. You can switch any time from the top bar or your profile.
+3. **Choose a role**: Borrower or Lender. You can switch any time from the top bar or your profile.
 4. **Browse freely**: Home, Map, item and request pages need no verification
 5. **Verify only when you transact**: posting an item or request (and, later, booking) asks for your details →
    ID document (Aadhaar / PAN / driving licence / passport + photo + selfie) → admin review, then returns you
@@ -19,7 +19,7 @@ owners and requests are matched by category and distance.
 |---|---|---|
 | ![](docs/screenshots/login.png) | ![](docs/screenshots/otp.png) | ![](docs/screenshots/06-kyc.png) |
 
-| Home (renter) | Map: hover a price pin | Map (owner): hover a wanted post |
+| Home (Borrower) | Map: spotlight tour | Map (owner): hover a wanted post |
 |---|---|---|
 | ![](docs/screenshots/10-home-renter.png) | ![](docs/screenshots/12-map-hover.png) | ![](docs/screenshots/13-map-owner-hover.png) |
 
