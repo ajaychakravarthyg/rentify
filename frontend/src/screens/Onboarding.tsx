@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, errorText, type Mode, type User } from '../api'
 import { Logo, LogoutIcon, PinIcon } from '../components/icons'
+import { Backdrop } from '../components/Backdrop'
 import { Banner, Field, Steps } from '../components/ui'
 import { CITY_NAMES, currentPosition, nearestCity } from '../lib/cities'
 
@@ -9,16 +10,19 @@ export function Onboarding({ user, onUser, onLogout }: { user: User; onUser: (u:
   const [step, setStep] = useState<'location' | 'role'>(user.city ? 'role' : 'location')
   return (
     <div className="onboarding">
+      <Backdrop />
       <header className="onb-top">
         <div className="auth-brand"><Logo size={30} /><span>Rentify</span></div>
         <button className="btn btn-ghost btn-sm" onClick={onLogout}><LogoutIcon size={18} /> Log out</button>
       </header>
       <div className="onb-body">
         <Steps current={step === 'location' ? 0 : 1} labels={['Your location', 'Your role']} />
+        <div key={step} className="page-enter">
         {step === 'location' && (
           <LocationForm user={user} onSaved={(u) => { onUser(u); setStep('role') }} onSkip={() => setStep('role')} />
         )}
         {step === 'role' && <RolePicker onPicked={onUser} />}
+        </div>
       </div>
     </div>
   )

@@ -11,7 +11,7 @@ export function ItemCard({ item, children }: { item: Item; children?: ReactNode 
       <Link to={`/items/${item.id}`} className="item-media" aria-label={item.title}>
         {item.photos[0]
           ? <img src={item.photos[0]} alt={item.title} loading="lazy" />
-          : <span className="item-media-empty">{cat?.emoji ?? '📦'}</span>}
+          : <span className="item-media-empty" style={{ background: `linear-gradient(135deg, ${cat?.c1 ?? '#a855f7'}, ${cat?.c2 ?? '#0ea5e9'})` }}>{cat?.emoji ?? '📦'}</span>}
         {item.distance_km !== null && <span className="badge-float" title="Approximate: exact spot is shared after booking"><PinIcon size={13} /> ≈{item.distance_km} km</span>}
         {item.photos.length > 1 && <span className="badge-float right">+{item.photos.length - 1}</span>}
       </Link>

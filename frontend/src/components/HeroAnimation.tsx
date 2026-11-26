@@ -30,9 +30,9 @@ export function HeroAnimation() {
             <div className="scene">
               <div className="scene-search">🔍 DSLR camera · Koramangala</div>
               {[
-                ['📷', 'Canon DSLR', '₹600/day', '1.2 km', '#14b8a6'],
-                ['⛺', 'Camping tent', '₹250/day', '1.8 km', '#22c55e'],
-                ['🔊', 'Party speaker', '₹400/day', '2.4 km', '#f97316'],
+                ['📷', 'Canon DSLR', '₹600/day', '1.2 km', 'linear-gradient(135deg,#7c3aed,#db2777)'],
+                ['⛺', 'Camping tent', '₹250/day', '1.8 km', 'linear-gradient(135deg,#10b981,#0ea5e9)'],
+                ['🔊', 'Party speaker', '₹400/day', '2.4 km', 'linear-gradient(135deg,#f59e0b,#fb7185)'],
               ].map(([e, t, p, d, c], i) => (
                 <div className="mini-card pop" style={{ animationDelay: `${150 + i * 220}ms` }} key={t}>
                   <span className="mini-thumb" style={{ background: c }}>{e}</span>
@@ -43,7 +43,7 @@ export function HeroAnimation() {
           )}
           {scene === 1 && (
             <div className="scene chat">
-              <div className="chat-head"><span className="mini-thumb" style={{ background: '#b45309' }}>P</span><b>Priya</b><small>Owner · verified ✓</small></div>
+              <div className="chat-head"><span className="mini-thumb" style={{ background: 'linear-gradient(135deg,#f59e0b,#db2777)' }}>P</span><b>Priya</b><small>Owner · verified ✓</small></div>
               <div className="bubble me pop" style={{ animationDelay: '150ms' }}>Hi! Is the DSLR free this Sat–Sun?</div>
               <div className="bubble them typing pop" style={{ animationDelay: '900ms' }}><i /><i /><i /></div>
               <div className="bubble them pop" style={{ animationDelay: '1700ms' }}>Yes 🙂 ₹600/day. Pickup in Indiranagar.</div>
@@ -51,7 +51,7 @@ export function HeroAnimation() {
           )}
           {scene === 2 && (
             <div className="scene book">
-              <div className="book-item pop"><span className="mini-thumb big" style={{ background: '#14b8a6' }}>📷</span><b>Canon DSLR</b></div>
+              <div className="book-item pop"><span className="mini-thumb big" style={{ background: 'linear-gradient(135deg,#7c3aed,#db2777)' }}>📷</span><b>Canon DSLR</b></div>
               <div className="book-row pop" style={{ animationDelay: '200ms' }}><span>Dates</span><b>Sat 6 – Sun 7 Dec</b></div>
               <div className="book-row pop" style={{ animationDelay: '350ms' }}><span>2 days × ₹600</span><b>₹1,200</b></div>
               <div className="book-row pop" style={{ animationDelay: '500ms' }}><span>Refundable deposit</span><b>₹5,000</b></div>

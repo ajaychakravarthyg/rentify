@@ -137,15 +137,15 @@ export const api = {
 
 export const CATEGORIES = ['electronics', 'camera', 'tools', 'furniture', 'vehicles', 'sports', 'party', 'other']
 
-export const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
-  electronics: { label: 'Electronics', emoji: '💻' },
-  camera: { label: 'Cameras', emoji: '📷' },
-  tools: { label: 'Tools', emoji: '🔧' },
-  furniture: { label: 'Furniture', emoji: '🛋️' },
-  vehicles: { label: 'Vehicles', emoji: '🚲' },
-  sports: { label: 'Sports & outdoor', emoji: '⛺' },
-  party: { label: 'Party', emoji: '🎉' },
-  other: { label: 'Other', emoji: '📦' },
+export const CATEGORY_META: Record<string, { label: string; emoji: string; c1: string; c2: string }> = {
+  electronics: { label: 'Electronics', emoji: '💻', c1: '#0ea5e9', c2: '#7c3aed' },
+  camera: { label: 'Cameras', emoji: '📷', c1: '#7c3aed', c2: '#db2777' },
+  tools: { label: 'Tools', emoji: '🔧', c1: '#f59e0b', c2: '#ef4444' },
+  furniture: { label: 'Furniture', emoji: '🛋️', c1: '#14b8a6', c2: '#0ea5e9' },
+  vehicles: { label: 'Vehicles', emoji: '🚲', c1: '#22c55e', c2: '#14b8a6' },
+  sports: { label: 'Sports & outdoor', emoji: '⛺', c1: '#10b981', c2: '#facc15' },
+  party: { label: 'Party', emoji: '🎉', c1: '#ec4899', c2: '#f59e0b' },
+  other: { label: 'Other', emoji: '📦', c1: '#a855f7', c2: '#0ea5e9' },
 }
 
 export function errorText(e: unknown) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api, errorText, type GeoPoint, type Item, type Mode, type User, type WantedRequest } from '../api'
 import { HomeIcon, ListIcon, Logo, MapIcon, PinIcon, PlusIcon, UserIcon } from '../components/icons'
+import { Backdrop } from '../components/Backdrop'
 import { Avatar, Banner } from '../components/ui'
 import { useSession } from '../lib/session'
 import type { ShellCtx } from '../lib/shell'
@@ -70,6 +71,7 @@ export function Shell() {
 
   return (
     <div className="shell" data-mode={mode}>
+      <Backdrop />
       <aside className="sidebar">
         <Link to="/" className="auth-brand"><Logo size={32} /><span>Rentify</span></Link>
         <nav>
@@ -101,7 +103,8 @@ export function Shell() {
 
         <main className={`content ${onMap ? 'content-map' : ''}`}>
           {error && <Banner tone="error">{error}</Banner>}
-          <Outlet context={ctx} />
+          {/* keyed by path so each page animates in */}
+          <div key={location.pathname} className="page-enter"><Outlet context={ctx} /></div>
         </main>
 
         <nav className="bottom-nav" aria-label="Main">

@@ -97,7 +97,7 @@ export function ItemPage() {
               <MapContainer center={[item.location.lat, item.location.lng]} zoom={14} scrollWheelZoom={false} className="map-full">
                 <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
                 <Circle center={[item.location.lat, item.location.lng]} radius={isOwner ? 60 : 450}
-                  pathOptions={{ color: '#047857', fillColor: '#10b981', fillOpacity: 0.18 }} />
+                  pathOptions={{ color: '#7c3aed', fillColor: '#db2777', fillOpacity: 0.18 }} />
               </MapContainer>
             </div>
             <p className="muted small">{isOwner ? 'Your exact location (only you can see this).' : 'Approximate area. The exact pickup spot is shared once a booking is confirmed.'}</p>

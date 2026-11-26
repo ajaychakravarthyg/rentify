@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorText, type DocType, type User } from '../api'
 import { CameraIcon, ClockIcon, ShieldIcon } from '../components/icons'
+import { Confetti } from '../components/Backdrop'
 import { Avatar, Banner, Field, Steps } from '../components/ui'
 import { useSession } from '../lib/session'
 
@@ -22,9 +23,10 @@ export function Verify() {
   if (step === 'verified') {
     return (
       <div className="narrow">
-        <div className="card-panel center">
-          <span className="onb-icon success"><ShieldIcon size={28} /></span>
-          <h1>You're verified</h1>
+        <div className="card-panel center celebrate">
+          <Confetti />
+          <span className="onb-icon success pop-big"><ShieldIcon size={28} /></span>
+          <h1>You're verified 🎉</h1>
           <p className="muted">You can now post items, ask for things and rent on Rentify.</p>
           <button className="btn btn-primary" onClick={() => navigate(next, { replace: true })}>Continue</button>
         </div>

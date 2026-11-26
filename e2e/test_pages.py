@@ -41,7 +41,7 @@ def test_card_opens_item_page_and_back_returns(page):
 def test_owner_blocks_dates_renter_sees_them_unavailable(browser):
     day = date.today() + timedelta(days=3)  # the calendar shows this month and next, so always visible
     owner = browser.new_context(viewport={"width": 1400, "height": 860}).new_page()
-    login_as(owner, "priya@demo.rentify")
+    login_as(owner, "priya@demo.rentify", mode="owner")
     owner.goto(f"{BASE_URL}/activity")
     owner.click("button:has-text('My listings')")
     owner.locator(".item-card a.title-link").first.click()
