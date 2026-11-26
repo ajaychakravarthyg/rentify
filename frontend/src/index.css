@@ -1,0 +1,34 @@
+:root {
+  --bg: #f7f7f5; --surface: #fff; --text: #1d1d1b; --muted: #6b6b66;
+  --accent: #0f766e; --accent-soft: #ccfbf1; --wanted: #b45309; --border: #e4e4df;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--text);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --surface: #1f1f1d; --text: #ececea; --muted: #a1a19b;
+    --accent: #2dd4bf; --accent-soft: #134e4a; --wanted: #fbbf24; --border: #33332f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+.app { max-width: 1200px; margin: 0 auto; padding: 16px; }
+header h1 { margin: 0; color: var(--accent); }
+header p { margin: 4px 0 16px; color: var(--muted); }
+.filters { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.filters label { display: flex; gap: 6px; align-items: center; }
+.hint { color: var(--muted); font-size: 0.85rem; }
+.layout { display: grid; grid-template-columns: 1fr 380px; gap: 16px; }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+.map { height: 70vh; min-height: 320px; border-radius: 12px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; max-height: 70vh; overflow: auto; }
+nav, .toggle { display: flex; gap: 6px; margin-bottom: 12px; }
+button, input, select, textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button { cursor: pointer; }
+button.on, form.post > button { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.card { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.card.wanted { border-left-color: var(--wanted); }
+.card h3 { margin: 0 0 4px; font-size: 1rem; }
+.card p { margin: 0 0 4px; }
+.card small, .empty, form small { color: var(--muted); }
+.error { color: #dc2626; }
+form.post { display: flex; flex-direction: column; gap: 8px; }
+.dates { display: flex; gap: 8px; }
+.dates input { flex: 1; }
