@@ -1,6 +1,8 @@
-from datetime import date
+import re
+from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 class RegisterIn(BaseModel):
@@ -14,16 +16,98 @@ class LoginIn(BaseModel):
     password: str
 
 
+Mode = Literal["renter", "owner"]
+KycStatus = Literal["none", "pending", "verified", "rejected"]
+OnboardingStep = Literal["profile", "kyc", "kyc_pending", "mode", "done"]
+
+
 class UserOut(BaseModel):
+    """The logged-in user, including where they are in onboarding."""
     id: int
     name: str
     email: str
+    phone: str | None
+    city: str
+    area: str
+    bio: str
+    avatar: str | None
+    profile_completed: bool
+    kyc_status: KycStatus
+    kyc_rejection_reason: str | None = None
+    mode: Mode | None
+    is_admin: bool
+    onboarding_step: OnboardingStep
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str
+    city: str = Field(min_length=2, max_length=100)
+    area: str = Field(min_length=2, max_length=100)
+    bio: str = Field(default="", max_length=500)
+
+    @field_validator("phone")
+    @classmethod
+    def _indian_mobile(cls, v: str) -> str:
+        digits = re.sub(r"[\s-]", "", v).removeprefix("+91")
+        if not re.fullmatch(r"[6-9]\d{9}", digits):
+            raise ValueError("enter a valid 10-digit Indian mobile number")
+        return digits
+
+    @field_validator("name", "city", "area", "bio")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+
+class ModeIn(BaseModel):
+    mode: Mode
+
+
+DocType = Literal["aadhaar", "pan", "driving_licence", "passport"]
+
+# Format checks only; real verification needs a KYC provider (DigiLocker, etc.).
+DOC_PATTERNS: dict[str, str] = {
+    "aadhaar": r"[2-9]\d{11}",
+    "pan": r"[A-Z]{5}\d{4}[A-Z]",
+    "driving_licence": r"[A-Z]{2}\d{2}[0-9A-Z]{9,13}",
+    "passport": r"[A-Z]\d{7}",
+}
+
+
+def normalise_doc_number(doc_type: str, raw: str) -> str:
+    value = re.sub(r"[\s-]", "", raw).upper()
+    if not re.fullmatch(DOC_PATTERNS[doc_type], value):
+        raise ValueError(f"that doesn't look like a valid {doc_type.replace('_', ' ')} number")
+    return value
+
+
+class KycOut(BaseModel):
+    id: int
+    doc_type: DocType
+    doc_last4: str
+    name_on_doc: str
+    status: KycStatus
+    rejection_reason: str | None
+    submitted_at: datetime
+    reviewed_at: datetime | None
+
+
+class AdminKycOut(KycOut):
+    user_id: int
+    user_name: str
+    user_email: str
+    dob: date
+
+
+class KycRejectIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class GeoPoint(BaseModel):

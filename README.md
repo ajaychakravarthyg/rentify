@@ -4,16 +4,34 @@ A local rental marketplace. People list things they're willing to rent out, and
 people who need something can post a **"wanted" request** for their area. Nearby
 owners and requests are matched by category and distance.
 
-Every account can switch between two modes:
+## How it works
 
-- **Renter**: browse items nearby, post what you need, and see which listed items match your requests.
-- **Owner**: see what people nearby are asking for, list your items, and see which wanted posts each listing could fill.
+1. **Log in / sign up**
+2. **Set up a profile**: name, mobile, city, area, photo, short bio
+3. **Verify your ID (KYC)**: Aadhaar, PAN, driving licence or passport number + a photo of the document + a selfie.
+   An admin reviews it (or set `KYC_AUTO_APPROVE=true` when testing alone).
+4. **Choose a role**: Renter or Owner. You can switch any time from the top bar or your profile.
+5. **Use the app**: Home, Map, Post, Activity, Profile
 
-![Renter mode: my requests with a matching item](docs/screenshots/renter-my-requests.png)
-
-| Owner: my listings + matches | Owner: wanted nearby | Phone (owner, dark) |
+| Login | KYC | Choose a role |
 |---|---|---|
-| ![](docs/screenshots/owner-my-listings.png) | ![](docs/screenshots/owner-wanted-nearby.png) | ![](docs/screenshots/mobile-owner.png) |
+| ![](docs/screenshots/02-login-scene2.png) | ![](docs/screenshots/06-kyc.png) | ![](docs/screenshots/09-role.png) |
+
+| Home (renter) | Map: hover a price pin | Map (owner): hover a wanted post |
+|---|---|---|
+| ![](docs/screenshots/10-home-renter.png) | ![](docs/screenshots/12-map-hover.png) | ![](docs/screenshots/13-map-owner-hover.png) |
+
+| Admin KYC queue | Phone login | Phone home |
+|---|---|---|
+| ![](docs/screenshots/08-admin-queue.png) | ![](docs/screenshots/16-mobile-login.png) | ![](docs/screenshots/17-mobile-home.png) |
+
+### KYC and privacy
+
+- Only the **last 4 digits** of the ID number are stored. The full number is validated and discarded.
+- Document photos and selfies go to `KYC_DIR`, which is **not** served by the web server. Only admins
+  can fetch them, through `/api/admin/kyc/{id}/file/...`.
+- Format checks only. Real verification needs a provider (DigiLocker, Signzy, HyperVerge, …).
+- Posting items or requests and choosing a role require a completed profile **and** verified KYC.
 
 ## Stack
 
@@ -38,8 +56,16 @@ Migrations run automatically when the backend starts (`backend/start.sh`).
 docker compose exec backend python scripts/seed.py
 ```
 
-Creates 4 users, 6 listings around Bengaluru and 3 wanted posts.
-Log in as `priya@demo.rentify` (or arjun / meera / rahul) with password `demo-password`.
+Creates verified demo users, 6 listings around Bengaluru and 3 wanted posts. Password for all: `demo-password`.
+
+| Account | What it shows |
+|---|---|
+| `priya@demo.rentify`, `arjun@demo.rentify` | Owners with listings |
+| `rahul@demo.rentify`, `meera@demo.rentify` | Renters with wanted posts |
+| `kiran@demo.rentify` | KYC pending (approve it as admin) |
+| `admin@demo.rentify` | Admin: Profile → KYC review queue |
+
+Make an existing account an admin: `docker compose exec backend python scripts/make_admin.py you@example.com`
 
 ### Changing the database schema
 
@@ -64,7 +90,15 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 |---|---|---|
 | POST | `/api/auth/register` | Sign up → returns a JWT |
 | POST | `/api/auth/login` | Log in → returns a JWT |
-| GET | `/api/auth/me` | Current user 🔒 |
+| GET | `/api/auth/me` | Current user + `onboarding_step` (profile → kyc → kyc_pending → mode → done) 🔒 |
+| PUT | `/api/me/profile` | Save profile 🔒 |
+| POST | `/api/me/avatar` | Upload profile photo 🔒 |
+| POST | `/api/me/kyc` | Submit KYC (multipart: doc_type, doc_number, name_on_doc, dob, doc_front, selfie) 🔒 |
+| GET | `/api/me/kyc` | My latest KYC status 🔒 |
+| PUT | `/api/me/mode` | Choose / switch role (needs verified KYC) 🔒 |
+| GET | `/api/admin/kyc?status=pending` | KYC queue 🛡️ |
+| GET | `/api/admin/kyc/{id}/file/{doc_front\|selfie}` | Private KYC image 🛡️ |
+| POST | `/api/admin/kyc/{id}/approve` · `/reject` | Review 🛡️ |
 | GET | `/api/me/items` | My listings (owner mode) 🔒 |
 | GET | `/api/me/requests` | My wanted posts (renter mode) 🔒 |
 | POST | `/api/items` | List an item for rent 🔒 |
@@ -78,7 +112,7 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 | DELETE | `/api/requests/{id}` | Remove your wanted post 🔒 |
 | GET | `/api/requests/{id}/matching-items` | Items that match a wanted post |
 
-🔒 = needs `Authorization: Bearer <token>`.
+🔒 = needs `Authorization: Bearer <token>`. 🛡️ = admins only.
 
 ## Configuration (env vars)
 
@@ -86,7 +120,9 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 |---|---|---|
 | `DATABASE_URL` | local postgres | |
 | `JWT_SECRET` | `dev-only-change-me` | **Must** be set to a long random value outside dev |
-| `UPLOAD_DIR` | `uploads` | Photos on local disk; move to S3/R2 for production |
+| `UPLOAD_DIR` | `uploads` | Public photos (items, avatars); move to S3/R2 for production |
+| `KYC_DIR` | `kyc_private` | Private KYC files. Must never be publicly served |
+| `KYC_AUTO_APPROVE` | `false` | `true` approves KYC instantly (local testing only) |
 
 ## Roadmap
 
@@ -95,6 +131,9 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 - [x] Photo uploads (local disk)
 - [x] Alembic migrations
 - [x] Renter / Owner mode switch for every account
+- [x] App-style redesign: onboarding (profile → KYC → role), bottom nav, map hover cards
+- [x] KYC with admin review queue
+- [ ] Real KYC provider (DigiLocker / Aadhaar OTP)
 - [ ] Phone OTP / Google login
 - [ ] Move photos to S3 / R2 + CDN, resize/thumbnail on upload
 - [ ] Chat between renter and owner

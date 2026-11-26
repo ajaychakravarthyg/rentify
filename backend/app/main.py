@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import router
+from app.api import account, admin, auth, listings
 from app.config import settings
 from app.services.photos import upload_root
 
@@ -13,8 +13,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(router)
-# Dev/simple deploys serve photos from disk. In production put them on S3/R2 + CDN.
+for r in (auth.router, account.router, admin.router, listings.router):
+    app.include_router(r)
+
+# Public files only (item photos, avatars). KYC files live in settings.kyc_dir and are
+# deliberately NOT mounted; admins fetch them through /api/admin/kyc/{id}/file/...
 app.mount("/uploads", StaticFiles(directory=upload_root()), name="uploads")
 
 

@@ -46,11 +46,12 @@ export function MyListings({ version, onChanged, onAdd }: { version: number; onC
   if (rows === null) return <p className="muted">Loading…</p>
   if (rows.length === 0) return (
     <div className="empty-state">
+      <span className="emoji-xl">🏠</span>
       <p>You haven't listed anything yet.</p>
-      <button className="primary" onClick={onAdd}>+ List your first item</button>
+      <button className="btn btn-primary" onClick={onAdd}>+ List your first item</button>
     </div>
   )
-  return <>{rows.map((i: Item) => (
+  return <div className="stack">{rows.map((i: Item) => (
     <ItemCard key={i.id} item={i}>
       <Matches
         id={i.id} load={api.matchingRequests}
@@ -60,7 +61,7 @@ export function MyListings({ version, onChanged, onAdd }: { version: number; onC
       />
       <button className="link danger" onClick={() => remove(i.id)}>Delete listing</button>
     </ItemCard>
-  ))}</>
+  ))}</div>
 }
 
 export function MyRequests({ version, onChanged, onAdd }: { version: number; onChanged: () => void; onAdd: () => void }) {
@@ -74,11 +75,12 @@ export function MyRequests({ version, onChanged, onAdd }: { version: number; onC
   if (rows === null) return <p className="muted">Loading…</p>
   if (rows.length === 0) return (
     <div className="empty-state">
+      <span className="emoji-xl">🔍</span>
       <p>Can't find what you need? Post a request and nearby owners will see it.</p>
-      <button className="primary" onClick={onAdd}>+ Post a request</button>
+      <button className="btn btn-primary" onClick={onAdd}>+ Post a request</button>
     </div>
   )
-  return <>{rows.map((r: WantedRequest) => (
+  return <div className="stack">{rows.map((r: WantedRequest) => (
     <RequestCard key={r.id} req={r}>
       <Matches
         id={r.id} load={api.matchingItems}
@@ -88,5 +90,5 @@ export function MyRequests({ version, onChanged, onAdd }: { version: number; onC
       />
       <button className="link danger" onClick={() => remove(r.id)}>Remove request</button>
     </RequestCard>
-  ))}</>
+  ))}</div>
 }

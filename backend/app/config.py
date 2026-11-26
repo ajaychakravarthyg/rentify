@@ -13,5 +13,10 @@ class Settings(BaseSettings):
     max_upload_mb: int = 5
     max_photos_per_item: int = 8
 
+    # KYC documents are private: stored outside upload_dir and never served statically.
+    kyc_dir: str = "kyc_private"
+    # Dev/testing only: approve KYC immediately instead of waiting for an admin.
+    kyc_auto_approve: bool = False
+
 
 settings = Settings()

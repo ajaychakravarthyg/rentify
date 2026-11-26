@@ -1,5 +1,8 @@
 """Fill a dev database with demo users, listings and wanted posts around Bengaluru.
 
+Every demo user goes through the real onboarding API: profile -> KYC -> admin approval -> role.
+Also creates an admin (admin@demo.rentify) and one user whose KYC is still pending.
+
 Usage (stack running):
     docker compose exec backend python scripts/seed.py
     docker compose exec backend python scripts/seed.py --photos /path/to/dir
@@ -8,18 +11,34 @@ With --photos, a file named after a listing's slug (e.g. canon-dslr.png) is uplo
 to that listing. Talks to the API over HTTP, so it exercises the same code paths as the app.
 """
 import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import base64
 import re
 from pathlib import Path
 
 import httpx
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import User
 
 USERS = [
-    ("Priya", "priya@demo.rentify"),
-    ("Arjun", "arjun@demo.rentify"),
-    ("Meera", "meera@demo.rentify"),
-    ("Rahul", "rahul@demo.rentify"),
+    # name, email, phone, area, role, PAN (fake but well-formed)
+    ("Priya", "priya@demo.rentify", "9876500001", "Indiranagar", "owner", "ABCPP1234A"),
+    ("Arjun", "arjun@demo.rentify", "9876500002", "Ejipura", "owner", "ABCPA1234B"),
+    ("Meera", "meera@demo.rentify", "9876500003", "Shivajinagar", "renter", "ABCPM1234C"),
+    ("Rahul", "rahul@demo.rentify", "9876500004", "Koramangala", "renter", "ABCPR1234D"),
 ]
+PENDING_USER = ("Kiran", "kiran@demo.rentify", "9876500005", "HSR Layout", None, "ABCPK1234E")
+ADMIN = ("Admin", "admin@demo.rentify")
 PASSWORD = "demo-password"
+# 1x1 PNG stand-in for ID / selfie photos.
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+)
 
 ITEMS = [
     # owner, title, category, price/day, deposit, lat, lng, area, description
@@ -43,12 +62,41 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
-def login_or_register(c: httpx.Client, name: str, email: str) -> dict:
+def login_or_register(c: httpx.Client, name: str, email: str) -> tuple[dict, dict]:
     r = c.post("/api/auth/login", json={"email": email, "password": PASSWORD})
     if r.status_code == 401:
         r = c.post("/api/auth/register", json={"name": name, "email": email, "password": PASSWORD})
     r.raise_for_status()
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}, r.json()["user"]
+
+
+def make_admin(email: str) -> None:
+    """The bootstrap admin can't be KYC-approved by anyone else, so set them up directly."""
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.email == email))
+        u.is_admin = True
+        u.phone, u.city, u.area = u.phone or "9876500000", "Bengaluru", "MG Road"
+        u.profile_completed, u.kyc_status, u.mode = True, "verified", u.mode or "owner"
+        db.commit()
+
+
+def onboard(c: httpx.Client, h: dict, admin_h: dict, name, phone, area, role, pan) -> None:
+    c.put("/api/me/profile", headers=h, json={
+        "name": name, "phone": phone, "city": "Bengaluru", "area": area,
+        "bio": f"{name} from {area}. Happy to share!",
+    }).raise_for_status()
+    r = c.post("/api/me/kyc", headers=h,
+               data={"doc_type": "pan", "doc_number": pan, "name_on_doc": name, "dob": "1994-06-15"},
+               files={"doc_front": ("pan.png", PNG, "image/png"), "selfie": ("selfie.png", PNG, "image/png")})
+    r.raise_for_status()
+    if role is None or r.json()["kyc_status"] == "verified":
+        pass
+    else:
+        uid = r.json()["id"]
+        sub = next(k for k in c.get("/api/admin/kyc", headers=admin_h).json() if k["user_id"] == uid)
+        c.post(f"/api/admin/kyc/{sub['id']}/approve", headers=admin_h).raise_for_status()
+    if role:
+        c.put("/api/me/mode", headers=h, json={"mode": role}).raise_for_status()
 
 
 def main() -> None:
@@ -58,12 +106,29 @@ def main() -> None:
     args = ap.parse_args()
 
     with httpx.Client(base_url=args.api, timeout=30) as c:
+        login_or_register(c, *ADMIN)
+        make_admin(ADMIN[1])
+
         existing = c.get("/api/items", params={"lat": 12.97, "lng": 77.6, "radius_km": 50}).json()
         if any(i["title"] == ITEMS[0][1] for i in existing):
             print("demo data already present, nothing to do")
             return
 
-        headers = [login_or_register(c, n, e) for n, e in USERS]
+        admin_h, _ = login_or_register(c, *ADMIN)
+
+        headers = []
+        for name, email, phone, area, role, pan in USERS:
+            h, user = login_or_register(c, name, email)
+            if user["onboarding_step"] != "done":
+                onboard(c, h, admin_h, name, phone, area, role, pan)
+            headers.append(h)
+            print("user:", email, "->", role)
+
+        name, email, phone, area, role, pan = PENDING_USER
+        h, user = login_or_register(c, name, email)
+        if user["onboarding_step"] == "profile":
+            onboard(c, h, admin_h, name, phone, area, role, pan)
+        print("user:", email, "-> KYC pending (approve it as admin)")
 
         for owner, title, cat, price, dep, lat, lng, area, desc in ITEMS:
             item = c.post("/api/items", headers=headers[owner], json={
@@ -85,7 +150,8 @@ def main() -> None:
             }).raise_for_status()
             print("wanted:", title)
 
-        print(f"\nDemo logins: any of {[e for _, e in USERS]} / password '{PASSWORD}'")
+        print(f"\nPassword for every demo account: '{PASSWORD}'")
+        print(f"Admin (KYC review): {ADMIN[1]}")
 
 
 if __name__ == "__main__":

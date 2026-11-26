@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 .env
 uploads/
+kyc_private/

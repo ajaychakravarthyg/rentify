@@ -1,5 +1,22 @@
 export type GeoPoint = { lat: number; lng: number }
-export type User = { id: number; name: string; email: string }
+export type Mode = 'renter' | 'owner'
+export type KycStatus = 'none' | 'pending' | 'verified' | 'rejected'
+export type OnboardingStep = 'profile' | 'kyc' | 'kyc_pending' | 'mode' | 'done'
+
+export type User = {
+  id: number; name: string; email: string; phone: string | null; city: string; area: string; bio: string
+  avatar: string | null; profile_completed: boolean; kyc_status: KycStatus; kyc_rejection_reason: string | null
+  mode: Mode | null; is_admin: boolean; onboarding_step: OnboardingStep
+}
+
+export type DocType = 'aadhaar' | 'pan' | 'driving_licence' | 'passport'
+
+export type AdminKyc = {
+  id: number; user_id: number; user_name: string; user_email: string; doc_type: DocType; doc_last4: string
+  name_on_doc: string; dob: string; status: KycStatus; rejection_reason: string | null; submitted_at: string
+}
+
+export type ProfileInput = { name: string; phone: string; city: string; area: string; bio: string }
 
 export type Item = {
   id: number; owner_id: number; owner_name: string; title: string; description: string
@@ -65,6 +82,26 @@ export const api = {
   login: (b: { email: string; password: string }) => http<TokenOut>('/auth/login', post(b)),
   me: () => http<User>('/auth/me'),
 
+  updateProfile: (b: ProfileInput) => http<User>('/me/profile', { method: 'PUT', body: JSON.stringify(b) }),
+  uploadAvatar: (file: File) => {
+    const fd = new FormData(); fd.append('file', file)
+    return http<User>('/me/avatar', { method: 'POST', body: fd })
+  },
+  submitKyc: (fd: FormData) => http<User>('/me/kyc', { method: 'POST', body: fd }),
+  setMode: (mode: Mode) => http<User>('/me/mode', { method: 'PUT', body: JSON.stringify({ mode }) }),
+
+  adminKyc: (status: 'pending' | 'verified' | 'rejected' = 'pending') => http<AdminKyc[]>(`/admin/kyc?status=${status}`),
+  adminApprove: (id: number) => http<AdminKyc>(`/admin/kyc/${id}/approve`, { method: 'POST' }),
+  adminReject: (id: number, reason: string) => http<AdminKyc>(`/admin/kyc/${id}/reject`, post({ reason })),
+  /** Private KYC images need the auth header, so fetch them as blobs. */
+  adminKycImage: async (id: number, which: 'doc_front' | 'selfie') => {
+    const res = await fetch(`/api/admin/kyc/${id}/file/${which}`, {
+      headers: memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {},
+    })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return URL.createObjectURL(await res.blob())
+  },
+
   searchItems: (p: GeoPoint & { radius_km: number; category?: string; q?: string }) =>
     http<Item[]>(`/items?${qs(p)}`),
   searchRequests: (p: GeoPoint & { radius_km: number; category?: string }) =>
@@ -85,15 +122,19 @@ export const api = {
   matchingRequests: (itemId: number) => http<WantedRequest[]>(`/items/${itemId}/matching-requests`),
 }
 
-export type Mode = 'renter' | 'owner'
-const MODE_KEY = 'rentify_mode'
-
-export function loadMode(): Mode {
-  try { return localStorage.getItem(MODE_KEY) === 'owner' ? 'owner' : 'renter' } catch { return 'renter' }
-}
-
-export function saveMode(m: Mode) {
-  try { localStorage.setItem(MODE_KEY, m) } catch { /* not persisted; fine */ }
-}
-
 export const CATEGORIES = ['electronics', 'camera', 'tools', 'furniture', 'vehicles', 'sports', 'party', 'other']
+
+export const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
+  electronics: { label: 'Electronics', emoji: '💻' },
+  camera: { label: 'Cameras', emoji: '📷' },
+  tools: { label: 'Tools', emoji: '🔧' },
+  furniture: { label: 'Furniture', emoji: '🛋️' },
+  vehicles: { label: 'Vehicles', emoji: '🚲' },
+  sports: { label: 'Sports & outdoor', emoji: '⛺' },
+  party: { label: 'Party', emoji: '🎉' },
+  other: { label: 'Other', emoji: '📦' },
+}
+
+export function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}

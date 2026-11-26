@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from geoalchemy2 import Geography
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -17,6 +17,44 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # Profile (onboarding step 1)
+    phone: Mapped[str | None] = mapped_column(String(15), unique=True)
+    city: Mapped[str] = mapped_column(String(100), default="", server_default=text("''"))
+    area: Mapped[str] = mapped_column(String(100), default="", server_default=text("''"))
+    bio: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
+    avatar_filename: Mapped[str | None] = mapped_column(String(100))
+    profile_completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    # KYC (step 2): none -> pending -> verified | rejected
+    kyc_status: Mapped[str] = mapped_column(String(20), default="none", server_default=text("'none'"))
+
+    # Role (step 3): renter | owner. Users can switch any time after onboarding.
+    mode: Mapped[str | None] = mapped_column(String(10))
+
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+
+class KycSubmission(Base):
+    """One KYC attempt. Only the last 4 digits of the ID number are ever stored."""
+
+    __tablename__ = "kyc_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    doc_type: Mapped[str] = mapped_column(String(20))
+    doc_last4: Mapped[str] = mapped_column(String(4))
+    name_on_doc: Mapped[str] = mapped_column(String(120))
+    dob: Mapped[date] = mapped_column(Date)
+    doc_front_filename: Mapped[str] = mapped_column(String(100))
+    selfie_filename: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
 
 
 class Item(Base):

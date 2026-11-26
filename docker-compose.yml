@@ -18,11 +18,15 @@ services:
       DATABASE_URL: postgresql+psycopg://rentify:rentify@db:5432/rentify
       JWT_SECRET: dev-only-change-me
       UPLOAD_DIR: /data/uploads
+      KYC_DIR: /data/kyc            # private; not served by the web server
+      # true = approve KYC instantly (handy when testing alone). false = an admin reviews it.
+      KYC_AUTO_APPROVE: "false"
     command: ./start.sh --reload
     restart: on-failure
     volumes:
       - ./backend:/app
       - uploads:/data/uploads
+      - kyc:/data/kyc
     ports: ["8000:8000"]
     depends_on:
       db: { condition: service_healthy }
@@ -38,3 +42,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  kyc:

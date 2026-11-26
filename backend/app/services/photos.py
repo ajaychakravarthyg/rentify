@@ -22,12 +22,20 @@ def _detect_ext(head: bytes) -> str | None:
 
 
 def upload_root() -> Path:
+    """Public files (item photos, avatars), served at /uploads."""
     root = Path(settings.upload_dir)
     root.mkdir(parents=True, exist_ok=True)
     return root
 
 
-async def save_photo(file: UploadFile) -> str:
+def kyc_root() -> Path:
+    """Private KYC files. Never mounted as static files; only streamed to admins."""
+    root = Path(settings.kyc_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+async def save_photo(file: UploadFile, root: Path | None = None) -> str:
     limit = settings.max_upload_mb * 1024 * 1024
     data = await file.read(limit + 1)
     if len(data) > limit:
@@ -36,7 +44,7 @@ async def save_photo(file: UploadFile) -> str:
     if ext is None:
         raise HTTPException(415, "only JPEG, PNG or WebP photos are allowed")
     name = f"{uuid.uuid4().hex}{ext}"
-    (upload_root() / name).write_bytes(data)
+    ((root or upload_root()) / name).write_bytes(data)
     return name
 
 

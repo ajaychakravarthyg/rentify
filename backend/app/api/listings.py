@@ -1,104 +1,25 @@
+"""Listings (items for rent) and wanted requests."""
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.common import get_or_404 as _get_or_404
+from app.api.common import item_out as _item_out
+from app.api.common import request_out as _request_out
 from app.config import settings
 from app.db import get_db
 from app.models import Item, ItemPhoto, RentalRequest, User
-from app.schemas import (
-    ItemCreate, ItemOut, LoginIn, RegisterIn, RequestCreate, RequestOut, TokenOut, UserOut,
-)
+from app.schemas import ItemCreate, ItemOut, RequestCreate, RequestOut
 from app.services import matching, photos
-from app.services.auth import create_token, current_user, hash_password, verify_password
+from app.services.auth import current_user, verified_user
 from app.services.geo import distance_km, make_point, point_to_dict, within_km
 
-router = APIRouter(prefix="/api")
-
-
-def _user_out(u: User) -> UserOut:
-    return UserOut(id=u.id, name=u.name, email=u.email)
-
-
-def _item_out(item: Item, dist: float | None = None) -> ItemOut:
-    return ItemOut(
-        id=item.id, owner_id=item.owner_id, owner_name=item.owner.name, title=item.title,
-        description=item.description, category=item.category,
-        price_per_day=float(item.price_per_day), deposit=float(item.deposit),
-        location=point_to_dict(item.location), area_name=item.area_name,
-        photos=[photos.photo_url(p.filename) for p in item.photos],
-        distance_km=round(dist, 2) if dist is not None else None,
-    )
-
-
-def _request_out(r: RentalRequest, dist: float | None = None) -> RequestOut:
-    return RequestOut(
-        id=r.id, requester_id=r.requester_id, requester_name=r.requester.name, title=r.title,
-        description=r.description, category=r.category,
-        max_price_per_day=float(r.max_price_per_day) if r.max_price_per_day is not None else None,
-        location=point_to_dict(r.location), radius_km=float(r.radius_km),
-        area_name=r.area_name, needed_from=r.needed_from, needed_to=r.needed_to,
-        distance_km=round(dist, 2) if dist is not None else None,
-    )
-
-
-def _get_or_404(db: Session, model, id_: int, what: str):
-    obj = db.get(model, id_)
-    if obj is None:
-        raise HTTPException(404, f"{what} not found")
-    return obj
-
-
-# ---- auth ----
-@router.post("/auth/register", response_model=TokenOut, status_code=201)
-def register(body: RegisterIn, db: Session = Depends(get_db)):
-    user = User(name=body.name, email=body.email.lower(), password_hash=hash_password(body.password))
-    db.add(user)
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(409, "an account with this email already exists")
-    db.refresh(user)
-    return TokenOut(access_token=create_token(user.id), user=_user_out(user))
-
-
-@router.post("/auth/login", response_model=TokenOut)
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
-    if user is None or not verify_password(body.password, user.password_hash):
-        raise HTTPException(401, "wrong email or password")
-    return TokenOut(access_token=create_token(user.id), user=_user_out(user))
-
-
-@router.get("/auth/me", response_model=UserOut)
-def me(user: User = Depends(current_user)):
-    return _user_out(user)
-
-
-# ---- the logged-in user's own posts (owner mode / renter mode dashboards) ----
-@router.get("/me/items", response_model=list[ItemOut])
-def my_items(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    stmt = (
-        select(Item).options(selectinload(Item.photos), selectinload(Item.owner))
-        .where(Item.owner_id == user.id).order_by(Item.created_at.desc(), Item.id.desc())
-    )
-    return [_item_out(i) for i in db.scalars(stmt)]
-
-
-@router.get("/me/requests", response_model=list[RequestOut])
-def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    stmt = (
-        select(RentalRequest).options(selectinload(RentalRequest.requester))
-        .where(RentalRequest.requester_id == user.id)
-        .order_by(RentalRequest.created_at.desc(), RentalRequest.id.desc())
-    )
-    return [_request_out(r) for r in db.scalars(stmt)]
+router = APIRouter(prefix="/api", tags=["listings"])
 
 
 # ---- items ----
 @router.post("/items", response_model=ItemOut, status_code=201)
-def create_item(body: ItemCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def create_item(body: ItemCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
     data = body.model_dump(exclude={"location"})
     item = Item(**data, owner_id=user.id, location=make_point(body.location.lat, body.location.lng))
     db.add(item)
@@ -149,7 +70,7 @@ def delete_item(item_id: int, db: Session = Depends(get_db), user: User = Depend
 @router.post("/items/{item_id}/photos", response_model=ItemOut, status_code=201)
 async def upload_item_photo(
     item_id: int, file: UploadFile,
-    db: Session = Depends(get_db), user: User = Depends(current_user),
+    db: Session = Depends(get_db), user: User = Depends(verified_user),
 ):
     item = _get_or_404(db, Item, item_id, "item")
     if item.owner_id != user.id:
@@ -172,7 +93,7 @@ def item_matching_requests(item_id: int, db: Session = Depends(get_db)):
 
 # ---- wanted requests ----
 @router.post("/requests", response_model=RequestOut, status_code=201)
-def create_request(body: RequestCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
+def create_request(body: RequestCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
     data = body.model_dump(exclude={"location"})
     req = RentalRequest(**data, requester_id=user.id, location=make_point(body.location.lat, body.location.lng))
     db.add(req)

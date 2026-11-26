@@ -15,6 +15,8 @@ with psycopg.connect(_base.set(drivername="postgresql").render_as_string(hide_pa
         _conn.execute(f'CREATE DATABASE "{_test.database}"')
 os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="rentify-uploads-")
+os.environ["KYC_DIR"] = tempfile.mkdtemp(prefix="rentify-kyc-")
+os.environ["KYC_AUTO_APPROVE"] = "false"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -35,13 +37,32 @@ def client():
         yield c
 
 
+def _set_user(user_id: int, **fields):
+    from app.db import SessionLocal
+    from app.models import User
+
+    with SessionLocal() as db:
+        u = db.get(User, user_id)
+        for k, v in fields.items():
+            setattr(u, k, v)
+        db.commit()
+
+
 @pytest.fixture
 def make_user(client):
-    def _make(name="User"):
+    """Register a user. By default they are fully onboarded (profile + verified KYC + role)
+    so tests about listings don't have to repeat onboarding; pass onboarded=False for a fresh one."""
+    def _make(name="User", onboarded=True, admin=False):
         r = client.post("/api/auth/register", json={
             "name": name, "email": f"{uuid.uuid4().hex}@example.com", "password": "secret-pass-1",
         })
         assert r.status_code == 201, r.text
         body = r.json()
+        uid = body["user"]["id"]
+        if onboarded:
+            _set_user(uid, profile_completed=True, kyc_status="verified", mode="renter",
+                      phone=f"9{uuid.uuid4().int % 10**9:09d}", city="Bengaluru", area="Indiranagar")
+        if admin:
+            _set_user(uid, is_admin=True)
         return {**body["user"], "headers": {"Authorization": f"Bearer {body['access_token']}"}}
     return _make
