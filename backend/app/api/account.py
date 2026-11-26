@@ -11,10 +11,20 @@ from app.config import settings
 from app.db import get_db
 from app.models import Item, KycSubmission, RentalRequest, User
 from app.schemas import (
-    DocType, ItemOut, KycOut, ModeIn, ProfileIn, RequestOut, UserOut, normalise_doc_number,
+    DocType,
+    ItemOut,
+    KycOut,
+    ModeIn,
+    ProfileIn,
+    RequestOut,
+    UserOut,
+    normalise_doc_number,
 )
 from app.services import photos
 from app.services.auth import current_user, verified_user
+from app.services.ratelimit import rate_limit
+
+UPLOAD_LIMIT = Depends(rate_limit("upload", 30, 60))
 
 router = APIRouter(prefix="/api/me", tags=["my account"])
 
@@ -32,14 +42,14 @@ def update_profile(body: ProfileIn, db: Session = Depends(get_db), user: User = 
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, "this phone number is already linked to another account")
+        raise HTTPException(409, "this phone number is already linked to another account") from None
     db.refresh(user)
     return user_out(user, db)
 
 
-@router.post("/avatar", response_model=UserOut)
-async def upload_avatar(file: UploadFile, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    name = await photos.save_photo(file)
+@router.post("/avatar", response_model=UserOut, dependencies=[UPLOAD_LIMIT])
+def upload_avatar(file: UploadFile, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    name = photos.save_photo(file)
     old, user.avatar_filename = user.avatar_filename, name
     db.commit()
     if old:
@@ -55,8 +65,8 @@ def my_kyc(db: Session = Depends(get_db), user: User = Depends(current_user)):
     return kyc_out(k) if k else None
 
 
-@router.post("/kyc", response_model=UserOut, status_code=201)
-async def submit_kyc(
+@router.post("/kyc", response_model=UserOut, status_code=201, dependencies=[UPLOAD_LIMIT])
+def submit_kyc(
     doc_type: DocType = Form(...),
     doc_number: str = Form(...),
     name_on_doc: str = Form(..., min_length=2, max_length=120),
@@ -73,15 +83,19 @@ async def submit_kyc(
     try:
         number = normalise_doc_number(doc_type, doc_number)
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from None
     today = date.today()
     age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
     if age < 18:
         raise HTTPException(422, "you must be 18 or older to use Rentify")
 
     root = photos.kyc_root()
-    front = await photos.save_photo(doc_front, root)
-    face = await photos.save_photo(selfie, root)
+    front = photos.save_photo(doc_front, root)
+    try:
+        face = photos.save_photo(selfie, root)
+    except Exception:
+        photos.delete_photo_file(front, root)
+        raise
 
     sub = KycSubmission(
         user_id=user.id, doc_type=doc_type, doc_last4=number[-4:], name_on_doc=name_on_doc.strip(),
@@ -93,7 +107,13 @@ async def submit_kyc(
         sub.status, sub.reviewed_at = "verified", datetime.now(UTC)
     user.kyc_status = sub.status
     db.add(sub)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        for f in (front, face):  # don't leave orphaned ID photos on disk
+            photos.delete_photo_file(f, root)
+        raise
     db.refresh(user)
     return user_out(user, db)
 
@@ -114,7 +134,7 @@ def my_items(db: Session = Depends(get_db), user: User = Depends(current_user)):
         select(Item).options(selectinload(Item.photos), selectinload(Item.owner))
         .where(Item.owner_id == user.id).order_by(Item.created_at.desc(), Item.id.desc())
     )
-    return [item_out(i) for i in db.scalars(stmt)]
+    return [item_out(i, viewer_id=user.id) for i in db.scalars(stmt)]
 
 
 @router.get("/requests", response_model=list[RequestOut])
@@ -124,4 +144,4 @@ def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user
         .where(RentalRequest.requester_id == user.id)
         .order_by(RentalRequest.created_at.desc(), RentalRequest.id.desc())
     )
-    return [request_out(r) for r in db.scalars(stmt)]
+    return [request_out(r, viewer_id=user.id) for r in db.scalars(stmt)]

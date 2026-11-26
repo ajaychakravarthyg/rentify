@@ -21,13 +21,14 @@ export type ProfileInput = { name: string; phone?: string; city: string; area: s
 export type Item = {
   id: number; owner_id: number; owner_name: string; title: string; description: string
   category: string; price_per_day: number; deposit: number; location: GeoPoint
-  area_name: string; photos: string[]; distance_km: number | null
+  area_name: string; photos: string[]; location_approximate: boolean; distance_km: number | null
 }
 
 export type WantedRequest = {
   id: number; requester_id: number; requester_name: string; title: string; description: string
   category: string; max_price_per_day: number | null; location: GeoPoint; radius_km: number
-  area_name: string; needed_from: string | null; needed_to: string | null; distance_km: number | null
+  area_name: string; needed_from: string | null; needed_to: string | null; location_approximate: boolean
+  distance_km: number | null
 }
 
 const TOKEN_KEY = 'rentify_token'
@@ -56,6 +57,11 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (memoryToken) headers.set('Authorization', `Bearer ${memoryToken}`)
 
   const res = await fetch(`/api${path}`, { ...init, headers })
+  if (res.status === 401 && memoryToken) {
+    // Session expired or revoked: drop it and let the app return to the login screen.
+    setToken(null)
+    window.dispatchEvent(new Event('rentify:logged-out'))
+  }
   if (!res.ok) {
     let msg = res.statusText
     try {

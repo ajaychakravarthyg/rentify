@@ -1,9 +1,16 @@
 import io
 
-PNG_1PX = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f6a8f40000000049454e44ae426082"
-)
+
+def _png() -> bytes:
+    import io as _io
+
+    from PIL import Image as _Image
+    buf = _io.BytesIO()
+    _Image.new("RGBA", (8, 8), (20, 120, 90, 255)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+PNG_1PX = _png()  # a real, decodable image
 ITEM = {"title": "Drill", "category": "tools", "price_per_day": 150, "location": {"lat": 12.9, "lng": 77.6}}
 
 
@@ -15,8 +22,8 @@ def test_owner_uploads_photo_and_it_is_served(client, make_user):
                     files={"file": ("drill.png", io.BytesIO(PNG_1PX), "image/png")})
     assert r.status_code == 201, r.text
     [url] = r.json()["photos"]
-    assert url.endswith(".png")
-    assert client.get(url).content == PNG_1PX
+    assert url.endswith(".jpg")  # every upload is re-encoded to a clean JPEG
+    assert client.get(url).content[:3] == b"\xff\xd8\xff"
 
 
 def test_rejects_non_image_even_with_image_content_type(client, make_user):

@@ -51,6 +51,8 @@ def kyc_file(
 
 def _review(db: Session, kyc_id: int, admin: User, status: str, reason: str | None) -> AdminKycOut:
     k = get_or_404(db, KycSubmission, kyc_id, "KYC submission")
+    if k.user_id == admin.id:
+        raise HTTPException(403, "you can't review your own KYC")
     if k.status != "pending":
         raise HTTPException(409, f"already {k.status}")
     k.status, k.rejection_reason = status, reason

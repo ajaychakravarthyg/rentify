@@ -11,7 +11,7 @@ export function ItemCard({ item, children }: { item: Item; children?: ReactNode 
         {item.photos[0]
           ? <img src={item.photos[0]} alt={item.title} loading="lazy" />
           : <span className="item-media-empty">{cat?.emoji ?? '📦'}</span>}
-        {item.distance_km !== null && <span className="badge-float"><PinIcon size={13} /> {item.distance_km} km</span>}
+        {item.distance_km !== null && <span className="badge-float" title="Approximate: exact spot is shared after booking"><PinIcon size={13} /> ≈{item.distance_km} km</span>}
         {item.photos.length > 1 && <span className="badge-float right">+{item.photos.length - 1}</span>}
       </div>
       <div className="item-body">
@@ -41,7 +41,7 @@ export function RequestCard({ req, children }: { req: WantedRequest; children?: 
           <p className="muted small">
             <Avatar name={req.requester_name} size={18} /> {req.requester_name}
             {req.area_name && ` · ${req.area_name}`}
-            {req.distance_km !== null && ` · ${req.distance_km} km away`}
+            {req.distance_km !== null && ` · ≈${req.distance_km} km away`}
           </p>
         </div>
       </div>

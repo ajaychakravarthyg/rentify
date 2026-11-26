@@ -19,6 +19,12 @@ export default function App() {
 
   const logout = () => { setToken(null); setUser(null) }
 
+  useEffect(() => {
+    const onExpired = () => setUser(null)
+    window.addEventListener('rentify:logged-out', onExpired)
+    return () => window.removeEventListener('rentify:logged-out', onExpired)
+  }, [])
+
   if (booting) return <div className="splash"><Logo size={56} /></div>
   if (!user) return <AuthScreen onAuthed={setUser} />
   if (user.onboarding_step !== 'done') return <Onboarding user={user} onUser={setUser} onLogout={logout} />

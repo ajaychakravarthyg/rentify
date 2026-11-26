@@ -8,10 +8,17 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import KycSubmission
 
-PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f6a8f40000000049454e44ae426082"
-)
+
+def _png() -> bytes:
+    import io as _io
+
+    from PIL import Image as _Image
+    buf = _io.BytesIO()
+    _Image.new("RGBA", (8, 8), (20, 120, 90, 255)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+PNG = _png()  # a real, decodable image
 AADHAAR = "2345 6789 0123"
 ITEM = {"title": "Tent", "category": "sports", "price_per_day": 100, "location": {"lat": 12.9, "lng": 77.6}}
 
@@ -63,7 +70,7 @@ def test_full_onboarding_with_admin_approval(client, make_user):
     sub = next(k for k in queue if k["user_id"] == u["id"])
     assert sub["doc_last4"] == "0123"
     doc = client.get(f"/api/admin/kyc/{sub['id']}/file/doc_front", headers=admin["headers"])
-    assert doc.status_code == 200 and doc.content == PNG
+    assert doc.status_code == 200 and doc.content[:3] == b"\xff\xd8\xff"
     assert client.post(f"/api/admin/kyc/{sub['id']}/approve", headers=admin["headers"]).status_code == 200
 
     # 3. role, then the app is unlocked
@@ -148,4 +155,4 @@ def test_avatar_is_public(client, make_user):
     u = make_user(onboarded=False)
     r = client.post("/api/me/avatar", headers=u["headers"], files={"file": ("a.png", io.BytesIO(PNG), "image/png")})
     assert r.status_code == 200
-    assert client.get(r.json()["avatar"]).content == PNG
+    assert client.get(r.json()["avatar"]).content[:3] == b"\xff\xd8\xff"

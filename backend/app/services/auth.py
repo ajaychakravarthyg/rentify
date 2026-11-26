@@ -39,7 +39,7 @@ def read_signup_token(token: str) -> str:
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
-        raise HTTPException(400, "sign-up session expired, please verify your number again")
+        raise HTTPException(400, "sign-up session expired, please verify your number again") from None
     if payload.get("purpose") != "signup" or "phone" not in payload:
         raise HTTPException(400, "invalid sign-up session")
     return payload["phone"]
@@ -60,7 +60,7 @@ def current_user(
             raise unauthorized
         user = db.get(User, int(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
-        raise unauthorized
+        raise unauthorized from None
     if user is None:
         raise unauthorized
     return user

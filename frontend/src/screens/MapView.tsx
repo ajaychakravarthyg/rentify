@@ -4,6 +4,11 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { CATEGORY_META, type GeoPoint, type Item, type Mode, type WantedRequest } from '../api'
 
+// OpenStreetMap's public tiles are fine for development but their usage policy forbids
+// production traffic. Set VITE_TILE_URL / VITE_TILE_ATTRIBUTION to a provider (MapTiler, Stadia…).
+const TILE_URL = import.meta.env.VITE_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+const TILE_ATTRIBUTION = import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; OpenStreetMap contributors'
+
 const youIcon = L.divIcon({ className: 'you-pin', iconSize: [18, 18] })
 
 // Price-tag pins that "pop" in one after another. Only numbers go into the HTML.
@@ -37,7 +42,8 @@ function ItemTip({ i }: { i: Item }) {
       <div className="tip-body">
         <b>{i.title}</b>
         <span className="tip-price">₹{i.price_per_day}/day</span>
-        <span className="tip-meta">{i.distance_km} km · {i.area_name || CATEGORY_META[i.category]?.label} · by {i.owner_name}</span>
+        <span className="tip-meta">≈{i.distance_km} km · {i.area_name || CATEGORY_META[i.category]?.label} · by {i.owner_name}</span>
+        {i.location_approximate && <span className="tip-meta">📍 Approximate location</span>}
       </div>
     </div>
   )
@@ -50,7 +56,7 @@ function WantTip({ w }: { w: WantedRequest }) {
       <div className="tip-body">
         <b>{w.title}</b>
         <span className="tip-price want">{w.max_price_per_day ? `Up to ₹${w.max_price_per_day}/day` : 'Open budget'}</span>
-        <span className="tip-meta">{w.distance_km} km · by {w.requester_name}{w.needed_from ? ` · from ${w.needed_from}` : ''}</span>
+        <span className="tip-meta">≈{w.distance_km} km · by {w.requester_name}{w.needed_from ? ` · from ${w.needed_from}` : ''}</span>
       </div>
     </div>
   )
@@ -64,7 +70,7 @@ export function MapView({ mode, center, onCenter, items, wanted, radius, onRadiu
   return (
     <div className="map-screen">
       <MapContainer center={[center.lat, center.lng]} zoom={13} className="map-full">
-        <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <TileLayer attribution={TILE_ATTRIBUTION} url={TILE_URL} />
         <Sync center={center} onPick={onCenter} />
         <Marker position={[center.lat, center.lng]} icon={youIcon} />
         {mode === 'renter' && items.map((i, n) => (
@@ -90,7 +96,7 @@ export function MapView({ mode, center, onCenter, items, wanted, radius, onRadiu
             ))}
           </div>
         </div>
-        <p className="map-hint">Hover a pin for details · tap the map to move your location</p>
+        <p className="map-hint">Hover a pin for details · pins show approximate locations</p>
       </div>
     </div>
   )

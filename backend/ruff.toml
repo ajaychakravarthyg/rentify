@@ -1,0 +1,13 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["alembic/versions"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# B008: FastAPI's Depends()/Form() in defaults is the intended pattern.
+ignore = ["B008"]
+
+[lint.per-file-ignores]
+# Seed data rows and test payloads read better unwrapped.
+"scripts/seed.py" = ["E501"]
+"tests/*" = ["E501"]

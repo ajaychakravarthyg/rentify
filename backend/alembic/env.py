@@ -1,8 +1,8 @@
 from logging.config import fileConfig
 
-from alembic import context
 from geoalchemy2 import alembic_helpers
 
+from alembic import context
 from app import models  # noqa: F401  (registers tables on Base.metadata)
 from app.db import Base, engine
 

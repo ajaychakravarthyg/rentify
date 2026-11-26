@@ -175,6 +175,7 @@ class ItemOut(BaseModel):
     location: GeoPoint
     area_name: str
     photos: list[str]
+    location_approximate: bool = True  # false only for the owner's own items
     distance_km: float | None = None
 
 
@@ -209,4 +210,5 @@ class RequestOut(BaseModel):
     area_name: str
     needed_from: date | None
     needed_to: date | None
+    location_approximate: bool = True
     distance_km: float | None = None

@@ -12,7 +12,8 @@ from app.models import Item, ItemPhoto, RentalRequest, User
 from app.schemas import ItemCreate, ItemOut, RequestCreate, RequestOut
 from app.services import matching, photos
 from app.services.auth import current_user, verified_user
-from app.services.geo import distance_km, make_point, point_to_dict, within_km
+from app.services.geo import distance_km, make_point, point_to_dict, public_point, within_km
+from app.services.ratelimit import rate_limit
 
 router = APIRouter(prefix="/api", tags=["listings"])
 
@@ -21,14 +22,16 @@ router = APIRouter(prefix="/api", tags=["listings"])
 @router.post("/items", response_model=ItemOut, status_code=201)
 def create_item(body: ItemCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
     data = body.model_dump(exclude={"location"})
-    item = Item(**data, owner_id=user.id, location=make_point(body.location.lat, body.location.lng))
+    lat, lng = body.location.lat, body.location.lng
+    item = Item(**data, owner_id=user.id, location=make_point(lat, lng), public_location=public_point(lat, lng))
     db.add(item)
     db.commit()
     db.refresh(item)
-    return _item_out(item)
+    return _item_out(item, viewer_id=user.id)
 
 
-@router.get("/items", response_model=list[ItemOut])
+# Public search: generous limit, mainly to slow down bulk scraping.
+@router.get("/items", response_model=list[ItemOut], dependencies=[Depends(rate_limit("search", 120, 60))])
 def search_items(
     lat: float, lng: float,
     radius_km: float = Query(5, gt=0, le=100),
@@ -37,9 +40,9 @@ def search_items(
     db: Session = Depends(get_db),
 ):
     stmt = (
-        select(Item, distance_km(Item.location, lat, lng))
+        select(Item, distance_km(Item.public_location, lat, lng))
         .options(selectinload(Item.photos), selectinload(Item.owner))
-        .where(within_km(Item.location, lat, lng, radius_km))
+        .where(within_km(Item.public_location, lat, lng, radius_km))
         .order_by("distance_km")
         .limit(100)
     )
@@ -67,8 +70,9 @@ def delete_item(item_id: int, db: Session = Depends(get_db), user: User = Depend
         photos.delete_photo_file(f)
 
 
-@router.post("/items/{item_id}/photos", response_model=ItemOut, status_code=201)
-async def upload_item_photo(
+@router.post("/items/{item_id}/photos", response_model=ItemOut, status_code=201,
+             dependencies=[Depends(rate_limit("upload", 30, 60))])
+def upload_item_photo(
     item_id: int, file: UploadFile,
     db: Session = Depends(get_db), user: User = Depends(verified_user),
 ):
@@ -77,17 +81,17 @@ async def upload_item_photo(
         raise HTTPException(403, "not your item")
     if len(item.photos) >= settings.max_photos_per_item:
         raise HTTPException(400, f"at most {settings.max_photos_per_item} photos per item")
-    name = await photos.save_photo(file)
+    name = photos.save_photo(file)
     item.photos.append(ItemPhoto(filename=name))
     db.commit()
     db.refresh(item)
-    return _item_out(item)
+    return _item_out(item, viewer_id=user.id)
 
 
 @router.get("/items/{item_id}/matching-requests", response_model=list[RequestOut])
 def item_matching_requests(item_id: int, db: Session = Depends(get_db)):
     item = _get_or_404(db, Item, item_id, "item")
-    loc = point_to_dict(item.location)
+    loc = point_to_dict(item.public_location)
     return [_request_out(r, d) for r, d in matching.requests_for_item(db, item, loc["lat"], loc["lng"])]
 
 
@@ -95,14 +99,17 @@ def item_matching_requests(item_id: int, db: Session = Depends(get_db)):
 @router.post("/requests", response_model=RequestOut, status_code=201)
 def create_request(body: RequestCreate, db: Session = Depends(get_db), user: User = Depends(verified_user)):
     data = body.model_dump(exclude={"location"})
-    req = RentalRequest(**data, requester_id=user.id, location=make_point(body.location.lat, body.location.lng))
+    lat, lng = body.location.lat, body.location.lng
+    req = RentalRequest(
+        **data, requester_id=user.id, location=make_point(lat, lng), public_location=public_point(lat, lng)
+    )
     db.add(req)
     db.commit()
     db.refresh(req)
-    return _request_out(req)
+    return _request_out(req, viewer_id=user.id)
 
 
-@router.get("/requests", response_model=list[RequestOut])
+@router.get("/requests", response_model=list[RequestOut], dependencies=[Depends(rate_limit("search", 120, 60))])
 def search_requests(
     lat: float, lng: float,
     radius_km: float = Query(10, gt=0, le=100),
@@ -110,9 +117,9 @@ def search_requests(
     db: Session = Depends(get_db),
 ):
     stmt = (
-        select(RentalRequest, distance_km(RentalRequest.location, lat, lng))
+        select(RentalRequest, distance_km(RentalRequest.public_location, lat, lng))
         .options(selectinload(RentalRequest.requester))
-        .where(within_km(RentalRequest.location, lat, lng, radius_km))
+        .where(within_km(RentalRequest.public_location, lat, lng, radius_km))
         .order_by("distance_km")
         .limit(100)
     )
@@ -133,5 +140,5 @@ def delete_request(request_id: int, db: Session = Depends(get_db), user: User = 
 @router.get("/requests/{request_id}/matching-items", response_model=list[ItemOut])
 def request_matching_items(request_id: int, db: Session = Depends(get_db)):
     req = _get_or_404(db, RentalRequest, request_id, "request")
-    loc = point_to_dict(req.location)
+    loc = point_to_dict(req.public_location)
     return [_item_out(i, d) for i, d in matching.items_for_request(db, req, loc["lat"], loc["lng"])]

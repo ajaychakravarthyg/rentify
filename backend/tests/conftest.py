@@ -18,11 +18,14 @@ os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="rentify-uploads-")
 os.environ["KYC_DIR"] = tempfile.mkdtemp(prefix="rentify-kyc-")
 os.environ["KYC_AUTO_APPROVE"] = "false"
 os.environ["OTP_DEV_MODE"] = "true"
+os.environ["RATE_LIMIT_ENABLED"] = "false"  # enabled explicitly in test_security.py
+os.environ["ENVIRONMENT"] = "test"
 
 import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)

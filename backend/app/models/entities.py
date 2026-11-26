@@ -85,7 +85,10 @@ class Item(Base):
     category: Mapped[str] = mapped_column(String(60), index=True)
     price_per_day: Mapped[float] = mapped_column(Numeric(10, 2))
     deposit: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    location = mapped_column(Point, nullable=False)  # GiST index created by GeoAlchemy2
+    # Exact spot: private to the owner (shared after a booking). Never used in public queries.
+    location = mapped_column(Point, nullable=False)
+    # Randomly shifted 150-400 m, fixed at creation. All public search/map/distance uses this.
+    public_location = mapped_column(Point, nullable=False)
     area_name: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -117,7 +120,8 @@ class RentalRequest(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     category: Mapped[str] = mapped_column(String(60), index=True)
     max_price_per_day: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
-    location = mapped_column(Point, nullable=False)
+    location = mapped_column(Point, nullable=False)          # private
+    public_location = mapped_column(Point, nullable=False)   # shifted, used publicly
     radius_km: Mapped[float] = mapped_column(Numeric(6, 2), default=5)
     area_name: Mapped[str] = mapped_column(String(200), default="")
     needed_from: Mapped[date | None] = mapped_column(Date, nullable=True)
