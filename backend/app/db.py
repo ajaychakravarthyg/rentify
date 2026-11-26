@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import settings
@@ -17,12 +17,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-def init_db():
-    # Dev convenience. Swap for Alembic migrations once the schema settles.
-    from app import models  # noqa: F401  (registers tables)
-
-    with engine.begin() as conn:
-        conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
-    Base.metadata.create_all(engine)

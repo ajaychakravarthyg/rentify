@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
-import { MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet'
+import { useCallback, useEffect, useState } from 'react'
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import icon from 'leaflet/dist/images/marker-icon.png'
 import iconShadow from 'leaflet/dist/images/marker-shadow.png'
-import { api, CATEGORIES, type GeoPoint, type Item, type WantedRequest } from './api'
+import { api, ApiError, CATEGORIES, setToken, type GeoPoint, type Item, type User, type WantedRequest } from './api'
+import { AuthForm } from './AuthForm'
+import { PostForm } from './PostForm'
 
-L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconAnchor: [12, 41] })
+L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconAnchor: [12, 41], popupAnchor: [0, -36] })
+const youIcon = L.divIcon({ className: 'you-pin', iconSize: [16, 16] })
 
 const DEFAULT_CENTER: GeoPoint = { lat: 12.9716, lng: 77.5946 } // Bengaluru
 
-function ClickToMove({ onPick }: { onPick: (p: GeoPoint) => void }) {
+function MapEvents({ center, onPick }: { center: GeoPoint; onPick: (p: GeoPoint) => void }) {
+  const map = useMap()
+  useEffect(() => { map.setView([center.lat, center.lng]) }, [map, center])
   useMapEvents({ click: (e) => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) })
   return null
 }
@@ -25,26 +30,44 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([])
   const [wanted, setWanted] = useState<WantedRequest[]>([])
   const [error, setError] = useState('')
+  const [user, setUser] = useState<User | null>(null)
 
   useEffect(() => {
     navigator.geolocation?.getCurrentPosition((p) =>
       setCenter({ lat: p.coords.latitude, lng: p.coords.longitude }))
+    if (api.hasToken()) {
+      api.me().then(setUser).catch((e) => { if (e instanceof ApiError && e.status === 401) setToken(null) })
+    }
   }, [])
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     setError('')
     const params = { ...center, radius_km: radius, category }
     Promise.all([api.searchItems(params), api.searchRequests(params)])
       .then(([i, w]) => { setItems(i); setWanted(w) })
-      .catch((e) => setError(String(e)))
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  }, [center, radius, category])
+  useEffect(refresh, [refresh])
+
+  async function remove(id: number) {
+    if (!confirm('Delete this listing?')) return
+    await api.deleteItem(id).then(refresh).catch((e) => setError(String(e.message ?? e)))
   }
-  useEffect(refresh, [center, radius, category])
+
+  function logout() { setToken(null); setUser(null) }
 
   return (
     <div className="app">
       <header>
-        <h1>Rentify</h1>
-        <p>Rent what you need from people nearby, or post what you're looking for.</p>
+        <div>
+          <h1>Rentify</h1>
+          <p>Rent what you need from people nearby, or post what you're looking for.</p>
+        </div>
+        <div className="account">
+          {user
+            ? <>Hi, <b>{user.name}</b> <button className="link" onClick={logout}>Log out</button></>
+            : <button onClick={() => setTab('post')}>Log in / Sign up</button>}
+        </div>
       </header>
 
       <section className="filters">
@@ -59,16 +82,20 @@ export default function App() {
             {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
           </select>
         </label>
-        <span className="hint">Click the map to change location</span>
+        <span className="muted small">Click the map to change location</span>
       </section>
 
       <div className="layout">
-        <MapContainer center={[center.lat, center.lng]} zoom={13} className="map" key={`${center.lat},${center.lng}`}>
-          <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <ClickToMove onPick={setCenter} />
+        <MapContainer center={[center.lat, center.lng]} zoom={13} className="map">
+          <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <MapEvents center={center} onPick={setCenter} />
+          <Marker position={[center.lat, center.lng]} icon={youIcon} />
           {items.map((i) => (
             <Marker key={`i${i.id}`} position={[i.location.lat, i.location.lng]}>
-              <Popup><b>{i.title}</b><br />₹{i.price_per_day}/day</Popup>
+              <Popup>
+                {i.photos[0] && <img src={i.photos[0]} alt="" className="popup-img" />}
+                <b>{i.title}</b><br />₹{i.price_per_day}/day
+              </Popup>
             </Marker>
           ))}
         </MapContainer>
@@ -83,73 +110,34 @@ export default function App() {
 
           {tab === 'items' && (items.length ? items.map((i) => (
             <article key={i.id} className="card">
+              {i.photos.length > 0 && (
+                <div className="photos">{i.photos.map((p) => <img key={p} src={p} alt={i.title} loading="lazy" />)}</div>
+              )}
               <h3>{i.title}</h3>
-              <p>{i.category} · ₹{i.price_per_day}/day · deposit ₹{i.deposit}</p>
-              <small>{i.distance_km} km away {i.area_name && `· ${i.area_name}`}</small>
+              <p>₹{i.price_per_day}/day · deposit ₹{i.deposit}</p>
+              <small className="muted">
+                <span className="tag">{i.category}</span> {i.distance_km} km away{i.area_name && ` · ${i.area_name}`} · by {i.owner_name}
+              </small>
+              {user?.id === i.owner_id && <button className="link danger" onClick={() => remove(i.id)}>Delete</button>}
             </article>
-          )) : <p className="empty">Nothing listed nearby yet. Post a "wanted" request and owners will see it.</p>)}
+          )) : <p className="muted">Nothing listed nearby yet. Post a "wanted" request and owners will see it.</p>)}
 
           {tab === 'wanted' && (wanted.length ? wanted.map((w) => (
             <article key={w.id} className="card wanted">
               <h3>{w.title}</h3>
-              <p>{w.category}{w.max_price_per_day ? ` · up to ₹${w.max_price_per_day}/day` : ''}</p>
-              <small>{w.distance_km} km away {w.needed_from && `· from ${w.needed_from}`}</small>
+              <p>{w.max_price_per_day ? `Budget up to ₹${w.max_price_per_day}/day` : 'Open budget'}
+                {w.needed_from && ` · ${w.needed_from}${w.needed_to ? ` → ${w.needed_to}` : ''}`}</p>
+              <small className="muted">
+                <span className="tag">{w.category}</span> {w.distance_km} km away{w.area_name && ` · ${w.area_name}`} · by {w.requester_name}
+              </small>
             </article>
-          )) : <p className="empty">No requests nearby.</p>)}
+          )) : <p className="muted">No requests nearby.</p>)}
 
-          {tab === 'post' && <PostForm at={center} onDone={() => { refresh(); setTab('items') }} />}
+          {tab === 'post' && (user
+            ? <PostForm at={center} onDone={() => { refresh(); setTab('items') }} />
+            : <AuthForm reason="Log in to post an item or a request." onAuthed={setUser} />)}
         </div>
       </div>
     </div>
-  )
-}
-
-function PostForm({ at, onDone }: { at: GeoPoint; onDone: () => void }) {
-  const [kind, setKind] = useState<'item' | 'request'>('item')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
-    setBusy(true); setErr('')
-    try {
-      // TODO: replace with real auth. For now each post creates a throwaway user.
-      const user = await api.createUser({ name: f.name, email: f.email })
-      if (kind === 'item') {
-        await api.createItem({
-          owner_id: user.id, title: f.title, description: f.description, category: f.category,
-          price_per_day: Number(f.price), deposit: Number(f.deposit || 0), location: at, area_name: f.area,
-        })
-      } else {
-        await api.createRequest({
-          requester_id: user.id, title: f.title, description: f.description, category: f.category,
-          max_price_per_day: f.price ? Number(f.price) : null, radius_km: 5, location: at, area_name: f.area,
-          needed_from: f.from || null, needed_to: f.to || null,
-        })
-      }
-      onDone()
-    } catch (x) { setErr(String(x)) } finally { setBusy(false) }
-  }
-
-  return (
-    <form onSubmit={submit} className="post">
-      <div className="toggle">
-        <button type="button" className={kind === 'item' ? 'on' : ''} onClick={() => setKind('item')}>I have something to rent</button>
-        <button type="button" className={kind === 'request' ? 'on' : ''} onClick={() => setKind('request')}>I'm looking for something</button>
-      </div>
-      <input name="name" placeholder="Your name" required />
-      <input name="email" type="email" placeholder="Email" required />
-      <input name="title" placeholder={kind === 'item' ? 'e.g. Canon 200D DSLR' : 'e.g. Need a DSLR for a wedding'} required />
-      <textarea name="description" placeholder="Details" />
-      <select name="category" required>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
-      <input name="price" type="number" min="1" placeholder={kind === 'item' ? 'Price per day (₹)' : 'Max budget per day (₹, optional)'} required={kind === 'item'} />
-      {kind === 'item' && <input name="deposit" type="number" min="0" placeholder="Deposit (₹)" />}
-      {kind === 'request' && <div className="dates"><input name="from" type="date" /><input name="to" type="date" /></div>}
-      <input name="area" placeholder="Area (e.g. Koramangala)" />
-      <small>Location: the map pin ({at.lat.toFixed(4)}, {at.lng.toFixed(4)})</small>
-      {err && <p className="error">{err}</p>}
-      <button disabled={busy}>{busy ? 'Posting…' : 'Post'}</button>
-    </form>
   )
 }

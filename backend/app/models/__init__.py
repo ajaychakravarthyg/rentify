@@ -1,3 +1,3 @@
-from app.models.entities import Item, RentalRequest, User
+from app.models.entities import Item, ItemPhoto, RentalRequest, User
 
-__all__ = ["User", "Item", "RentalRequest"]
+__all__ = ["User", "Item", "ItemPhoto", "RentalRequest"]

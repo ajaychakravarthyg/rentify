@@ -16,7 +16,6 @@ header p { margin: 4px 0 16px; color: var(--muted); }
 .filters label { display: flex; gap: 6px; align-items: center; }
 .hint { color: var(--muted); font-size: 0.85rem; }
 .layout { display: grid; grid-template-columns: 1fr 380px; gap: 16px; }
-@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
 .map { height: 70vh; min-height: 320px; border-radius: 12px; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; max-height: 70vh; overflow: auto; }
 nav, .toggle { display: flex; gap: 6px; margin-bottom: 12px; }
@@ -27,8 +26,30 @@ button.on, form.post > button { background: var(--accent); color: var(--bg); bor
 .card.wanted { border-left-color: var(--wanted); }
 .card h3 { margin: 0 0 4px; font-size: 1rem; }
 .card p { margin: 0 0 4px; }
-.card small, .empty, form small { color: var(--muted); }
+.card small { display: block; }
 .error { color: #dc2626; }
 form.post { display: flex; flex-direction: column; gap: 8px; }
 .dates { display: flex; gap: 8px; }
 .dates input { flex: 1; }
+
+/* --- auth, photos, misc --- */
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.account { display: flex; gap: 8px; align-items: center; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+button.link { background: none; border: none; color: var(--accent); padding: 0 4px; text-decoration: underline; }
+button.link.danger { color: #dc2626; margin-top: 6px; }
+.tag { display: inline-block; background: var(--accent-soft); color: var(--text); border-radius: 999px; padding: 0 8px; font-size: 0.75rem; }
+.card.wanted .tag { background: color-mix(in srgb, var(--wanted) 25%, transparent); }
+.photos { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+.photos img { height: 110px; width: 150px; object-fit: cover; border-radius: 6px; flex: none; }
+.popup-img { width: 160px; height: 100px; object-fit: cover; border-radius: 4px; display: block; margin-bottom: 4px; }
+label.file { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.you-pin { background: #2563eb; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #2563eb66; }
+
+/* phone layout: must come after the base .map/.panel rules */
+@media (max-width: 800px) {
+  .layout { grid-template-columns: 1fr; }
+  .map { height: 45vh; }
+  .panel { max-height: none; overflow: visible; }
+}
