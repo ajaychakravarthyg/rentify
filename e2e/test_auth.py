@@ -47,4 +47,4 @@ def test_taken_email_can_be_fixed_without_new_otp(page):
 
 def test_phone_login_on_mobile(phone_page):
     login_by_phone(phone_page, "9876500001")
-    assert phone_page.locator(".bottom-nav").is_visible()
+    phone_page.locator(".bottom-nav").wait_for()

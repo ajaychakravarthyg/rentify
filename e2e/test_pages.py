@@ -35,7 +35,7 @@ def test_card_opens_item_page_and_back_returns(page):
     assert "Approximate area" in page.inner_text(".detail-main")
     page.go_back()
     page.wait_for_url(f"{BASE_URL}/")
-    assert page.locator("text=Available near you").is_visible()
+    page.locator("text=Available near you").wait_for()
 
 
 def test_owner_blocks_dates_renter_sees_them_unavailable(browser):
