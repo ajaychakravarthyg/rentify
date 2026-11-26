@@ -7,11 +7,13 @@ owners and requests are matched by category and distance.
 ## How it works
 
 1. **Log in / sign up with your phone**: number → 6-digit OTP → (new numbers only) name + email. Email + password still works as a fallback.
-2. **Set up a profile**: name, mobile, city, area, photo, short bio
-3. **Verify your ID (KYC)**: Aadhaar, PAN, driving licence or passport number + a photo of the document + a selfie.
-   An admin reviews it (or set `KYC_AUTO_APPROVE=true` when testing alone).
-4. **Choose a role**: Renter or Owner. You can switch any time from the top bar or your profile.
-5. **Use the app**: Home, Map, Post, Activity, Profile
+2. **Where are you?**: "Use my current location" (city detected offline from a built-in list of Indian
+   cities, nothing sent anywhere), type city + area, or skip
+3. **Choose a role**: Renter or Owner. You can switch any time from the top bar or your profile.
+4. **Browse freely**: Home, Map, item and request pages need no verification
+5. **Verify only when you transact**: posting an item or request (and, later, booking) asks for your details →
+   ID document (Aadhaar / PAN / driving licence / passport + photo + selfie) → admin review, then returns you
+   to what you were doing. Set `KYC_AUTO_APPROVE=true` when testing alone.
 
 | Login | OTP | KYC |
 |---|---|---|
@@ -42,7 +44,8 @@ owners and requests are matched by category and distance.
 - Document photos and selfies go to `KYC_DIR`, which is **not** served by the web server. Only admins
   can fetch them, through `/api/admin/kyc/{id}/file/...`.
 - Format checks only. Real verification needs a provider (DigiLocker, Signzy, HyperVerge, …).
-- Posting items or requests and choosing a role require a completed profile **and** verified KYC.
+- Posting items or requests requires a completed profile **and** verified KYC; the API answers
+  `403 {"code": "verification_required", "verification_step": ...}` so the app can send users to `/verify`.
 
 ## Stack
 
@@ -141,12 +144,13 @@ CI runs backend (ruff, pytest, pip-audit), frontend (lint, build, npm audit), th
 | POST | `/api/auth/register` | Sign up with email + password → returns a JWT |
 | POST | `/api/auth/logout` | End the session and revoke all tokens 🔒 |
 | POST | `/api/auth/login` | Log in → returns a JWT |
-| GET | `/api/auth/me` | Current user + `onboarding_step` (profile → kyc → kyc_pending → mode → done) 🔒 |
+| GET | `/api/auth/me` | Current user + `onboarding_step` (mode → done) and `verification_step` (profile → kyc → kyc_pending → verified) 🔒 |
 | PUT | `/api/me/profile` | Save profile 🔒 |
 | POST | `/api/me/avatar` | Upload profile photo 🔒 |
 | POST | `/api/me/kyc` | Submit KYC (multipart: doc_type, doc_number, name_on_doc, dob, doc_front, selfie) 🔒 |
 | GET | `/api/me/kyc` | My latest KYC status 🔒 |
-| PUT | `/api/me/mode` | Choose / switch role (needs verified KYC) 🔒 |
+| PUT | `/api/me/location` | Save city/area (+ optional coordinates) 🔒 |
+| PUT | `/api/me/mode` | Choose / switch role 🔒 |
 | GET | `/api/admin/kyc?status=pending` | KYC queue 🛡️ |
 | GET | `/api/admin/kyc/{id}/file/{doc_front\|selfie}` | Private KYC image 🛡️ |
 | POST | `/api/admin/kyc/{id}/approve` · `/reject` | Review 🛡️ |

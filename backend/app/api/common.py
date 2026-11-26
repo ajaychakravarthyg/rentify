@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.models import Item, KycSubmission, RentalRequest, User
 from app.schemas import ItemOut, KycOut, RequestOut, UserOut
 from app.services import photos
-from app.services.auth import onboarding_step
+from app.services.auth import onboarding_step, verification_step
 from app.services.geo import point_to_dict
 
 
@@ -34,6 +34,7 @@ def user_out(u: User, db: Session | None = None) -> UserOut:
         avatar=photos.photo_url(u.avatar_filename) if u.avatar_filename else None,
         profile_completed=u.profile_completed, kyc_status=u.kyc_status, kyc_rejection_reason=reason,
         mode=u.mode, is_admin=u.is_admin, onboarding_step=onboarding_step(u),
+        verification_step=verification_step(u), home_lat=u.home_lat, home_lng=u.home_lng,
     )
 
 

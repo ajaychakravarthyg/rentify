@@ -1,6 +1,7 @@
 import { CATEGORIES, CATEGORY_META, type Item, type User, type WantedRequest } from '../api'
 import { ItemCard, RequestCard } from '../cards'
-import { SearchIcon } from '../components/icons'
+import { Link } from 'react-router-dom'
+import { SearchIcon, ShieldIcon } from '../components/icons'
 
 export function Home({ user, items, wanted, q, onQ, category, onCategory, radius, onRadius, onPost, loading }: {
   user: User; items: Item[]; wanted: WantedRequest[]; q: string; onQ: (v: string) => void
@@ -19,6 +20,16 @@ export function Home({ user, items, wanted, q, onQ, category, onCategory, radius
         </div>
         <button className="btn btn-light" onClick={onPost}>{renter ? 'Post a request' : 'List an item'}</button>
       </section>
+
+      {user.verification_step !== 'verified' && (
+        <Link to="/verify" className="verify-nudge">
+          <ShieldIcon size={20} />
+          <span>{user.verification_step === 'kyc_pending'
+            ? <><b>ID check in progress.</b> Posting unlocks once it's approved.</>
+            : <><b>Verify your ID</b> to post or rent. Browsing is open to everyone.</>}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      )}
 
       {renter && (
         <label className="search">

@@ -29,7 +29,8 @@ def test_new_number_signs_up_then_logs_in(client):
     r = client.post("/api/auth/otp/signup", json={"signup_token": r["signup_token"], "name": "Kavya", "email": email})
     assert r.status_code == 201, r.text
     u = r.json()["user"]
-    assert u["phone"] == phone and u["phone_verified"] and u["onboarding_step"] == "profile"
+    assert u["phone"] == phone and u["phone_verified"]
+    assert u["onboarding_step"] == "mode" and u["verification_step"] == "profile"  # straight to role, no ID yet
 
     # Profile no longer needs (or lets you change) the verified phone.
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}

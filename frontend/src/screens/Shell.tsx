@@ -14,7 +14,9 @@ export function Shell() {
   const user = maybeUser as User // guarded by RequireReady
   const mode = user.mode as Mode
   const location = useLocation()
-  const [center, setCenterState] = useState<GeoPoint>(DEFAULT_CENTER)
+  // Start from the user's saved location (if any), then refine with live GPS.
+  const [center, setCenterState] = useState<GeoPoint>(
+    user.home_lat != null && user.home_lng != null ? { lat: user.home_lat, lng: user.home_lng } : DEFAULT_CENTER)
   const [located, setLocated] = useState(false)
   const [radius, setRadius] = useState(10)
   const [category, setCategory] = useState('')
@@ -85,7 +87,7 @@ export function Shell() {
         <header className="topbar">
           <Link className="loc" to="/map" title="Change location on the map">
             <PinIcon size={18} />
-            <span><b>{located ? 'Current location' : user.area || 'Bengaluru'}</b><small>{user.city}</small></span>
+            <span><b>{located ? 'Current location' : user.area || user.city || 'Set your location'}</b><small>{user.area ? user.city : 'India'}</small></span>
           </Link>
           <div className="seg seg-sm" role="radiogroup" aria-label="Mode">
             {(['renter', 'owner'] as Mode[]).map((m) => (

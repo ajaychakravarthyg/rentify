@@ -98,21 +98,31 @@ def current_user(
 
 
 def onboarding_step(user: User) -> str:
+    """Getting into the app only needs a role (location is optional). No ID check up front."""
+    return "mode" if user.mode is None else "done"
+
+
+def verification_step(user: User) -> str:
+    """Asked for only when the user posts or rents: profile details -> KYC -> admin review."""
     if not user.profile_completed:
         return "profile"
     if user.kyc_status in ("none", "rejected"):
         return "kyc"
     if user.kyc_status == "pending":
         return "kyc_pending"
-    if user.mode is None:
-        return "mode"
-    return "done"
+    return "verified"
 
 
 def verified_user(user: User = Depends(current_user)) -> User:
-    """Posting, listing and contacting others needs a finished profile and approved KYC."""
-    if onboarding_step(user) not in ("mode", "done"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "complete your profile and KYC first")
+    """Posting items/requests (and later booking) needs a complete profile and approved KYC.
+    Browsing never does. The structured error lets the app send the user to verification."""
+    step = verification_step(user)
+    if step != "verified":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {
+            "code": "verification_required",
+            "verification_step": step,
+            "message": "Verify your ID to post or rent on Rentify",
+        })
     return user
 
 

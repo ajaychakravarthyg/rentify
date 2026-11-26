@@ -1,12 +1,14 @@
 export type GeoPoint = { lat: number; lng: number }
 export type Mode = 'renter' | 'owner'
 export type KycStatus = 'none' | 'pending' | 'verified' | 'rejected'
-export type OnboardingStep = 'profile' | 'kyc' | 'kyc_pending' | 'mode' | 'done'
+export type OnboardingStep = 'mode' | 'done'
+export type VerificationStep = 'profile' | 'kyc' | 'kyc_pending' | 'verified'
 
 export type User = {
   id: number; name: string; email: string; phone: string | null; phone_verified: boolean; city: string; area: string; bio: string
   avatar: string | null; profile_completed: boolean; kyc_status: KycStatus; kyc_rejection_reason: string | null
   mode: Mode | null; is_admin: boolean; onboarding_step: OnboardingStep
+  verification_step: VerificationStep; home_lat: number | null; home_lng: number | null
 }
 
 export type DocType = 'aadhaar' | 'pan' | 'driving_licence' | 'passport'
@@ -40,8 +42,12 @@ let sessionActive = false
 export function markSession(active: boolean) { sessionActive = active }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  /** Machine-readable reason from the API, e.g. 'verification_required'. */
+  constructor(public status: number, message: string, public code?: string) { super(message) }
 }
+
+export const needsVerification = (e: unknown) => e instanceof ApiError && e.code === 'verification_required'
+
 
 async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
@@ -58,13 +64,15 @@ async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok) {
     let msg = res.statusText
+    let code: string | undefined
     try {
       const body = await res.json()
-      msg = typeof body.detail === 'string' ? body.detail
-        : Array.isArray(body.detail) ? body.detail.map((d: { msg: string }) => d.msg).join(', ')
-        : msg
+      const d = body.detail
+      if (typeof d === 'string') msg = d
+      else if (Array.isArray(d)) msg = d.map((x: { msg: string }) => x.msg).join(', ')
+      else if (d && typeof d === 'object') { msg = d.message ?? msg; code = d.code }
     } catch { /* non-JSON error */ }
-    throw new ApiError(res.status, msg)
+    throw new ApiError(res.status, msg, code)
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }
@@ -92,6 +100,8 @@ export const api = {
     return http<User>('/me/avatar', { method: 'POST', body: fd })
   },
   submitKyc: (fd: FormData) => http<User>('/me/kyc', { method: 'POST', body: fd }),
+  setLocation: (b: { city: string; area?: string; lat?: number; lng?: number }) =>
+    http<User>('/me/location', { method: 'PUT', body: JSON.stringify(b) }),
   setMode: (mode: Mode) => http<User>('/me/mode', { method: 'PUT', body: JSON.stringify({ mode }) }),
 
   adminKyc: (status: 'pending' | 'verified' | 'rejected' = 'pending') => http<AdminKyc[]>(`/admin/kyc?status=${status}`),

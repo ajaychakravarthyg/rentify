@@ -508,3 +508,18 @@ a.item-media { display: block; }
 .lg-free { background: color-mix(in srgb, var(--brand) 18%, var(--surface)); }
 .lg-blocked { background: color-mix(in srgb, var(--danger) 30%, var(--surface)); }
 .lg-sel { background: var(--accent); }
+
+/* ============ Location + verification ============ */
+.or-sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
+.or-sep::before, .or-sep::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+button.link.skip { align-self: center; color: var(--muted); font-weight: 600; }
+.verify-nudge { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; text-decoration: none;
+  background: color-mix(in srgb, var(--owner) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--owner) 30%, var(--border)); color: var(--text); }
+.verify-nudge svg { color: var(--owner); flex: none; }
+.verify-nudge span:nth-child(2) { flex: 1; font-size: .9rem; }
+.verify-intro { display: flex; gap: 14px; align-items: flex-start; }
+.verify-intro h1 { font-size: 1.4rem; }
+.verify-intro p { margin-top: 4px; }
+.verify-gate h1 { font-size: 1.35rem; }
+a.row-btn { text-decoration: none; color: inherit; }
+a.btn { text-decoration: none; }

@@ -10,15 +10,14 @@ def test_create_an_account_link_switches_forms(page):
     assert page.inner_text(".auth2-card h2") == "Login"
 
 
-def test_sign_up_with_phone_lands_on_profile(page):
+def test_sign_up_with_phone_goes_to_location_not_verification(page):
     page.click("button:has-text('create an account')")
     page.fill(".float.has-prefix input", new_phone())
     page.fill("input[name=name]", "E2E Person")
     page.fill("input[name=email]", f"e2e{time.time_ns()}@example.com")
     page.click("button:has-text('Continue')")
     enter_dev_otp(page)
-    page.wait_for_selector("text=Set up your profile")
-    assert page.input_value("input[name=name]") == "E2E Person"
+    page.wait_for_selector("text=Where are you?")  # no ID check up front
 
 
 def test_sign_up_with_existing_number_logs_in(page):
@@ -42,7 +41,7 @@ def test_taken_email_can_be_fixed_without_new_otp(page):
     page.wait_for_selector(".banner-error")
     page.fill("input[name=email]", f"fixed{time.time_ns()}@example.com")
     page.click("button:has-text('Create account')")
-    page.wait_for_selector("text=Set up your profile")
+    page.wait_for_selector("text=Where are you?")
 
 
 def test_phone_login_on_mobile(phone_page):

@@ -6,6 +6,7 @@ import { Home } from './screens/Home'
 import { MapView } from './screens/MapView'
 import { Profile } from './screens/Profile'
 import { useShell } from './lib/shell'
+import { VerifyGate } from './components/VerifyGate'
 import { PostForm } from './PostForm'
 import { useSession } from './lib/session'
 
@@ -23,6 +24,9 @@ export function MapRoute() {
 
 export function PostRoute() {
   const s = useShell(); const navigate = useNavigate()
+  if (s.user.verification_step !== 'verified') {
+    return <div className="narrow"><VerifyGate user={s.user} next="/post" action={s.mode === 'owner' ? 'list items' : 'post requests'} /></div>
+  }
   return (
     <div className="narrow">
       <PostForm key={s.mode} at={s.center} kind={s.mode === 'owner' ? 'item' : 'request'} defaultArea={s.user.area}

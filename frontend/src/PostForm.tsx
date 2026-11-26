@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, CATEGORIES, CATEGORY_META, errorText, type GeoPoint } from './api'
+import { useNavigate } from 'react-router-dom'
+import { api, CATEGORIES, CATEGORY_META, errorText, needsVerification, type GeoPoint } from './api'
 import { Banner, Field } from './components/ui'
 
 export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind: 'item' | 'request'; defaultArea: string; onDone: (path: string) => void }) {
@@ -7,6 +8,7 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
   const [err, setErr] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [category, setCategory] = useState(CATEGORIES[0])
+  const navigate = useNavigate()
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -28,7 +30,10 @@ export function PostForm({ at, kind, defaultArea, onDone }: { at: GeoPoint; kind
         })
         onDone(`/requests/${req.id}`)
       }
-    } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
+    } catch (x) {
+      if (needsVerification(x)) navigate('/verify?next=/post')
+      else setErr(errorText(x))
+    } finally { setBusy(false) }
   }
 
   return (

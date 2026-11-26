@@ -7,6 +7,7 @@ import { NotFound } from './screens/NotFound'
 import { Onboarding } from './screens/Onboarding'
 import { RequestPage } from './screens/RequestPage'
 import { Shell } from './screens/Shell'
+import { Verify } from './screens/Verify'
 import { useSession } from './lib/session'
 import { SessionProvider } from './session'
 
@@ -58,6 +59,7 @@ export default function App() {
             <Route path="activity" element={<ActivityRoute />} />
             <Route path="profile" element={<ProfileRoute />} />
             <Route path="admin/kyc" element={<AdminRoute />} />
+            <Route path="verify" element={<Verify />} />
             <Route path="items/:id" element={<ItemPage />} />
             <Route path="requests/:id" element={<RequestPage />} />
             <Route path="*" element={<NotFound />} />

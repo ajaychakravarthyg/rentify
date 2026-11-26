@@ -14,6 +14,7 @@ from app.schemas import (
     DocType,
     ItemOut,
     KycOut,
+    LocationIn,
     ModeIn,
     ProfileIn,
     RequestOut,
@@ -21,7 +22,7 @@ from app.schemas import (
     normalise_doc_number,
 )
 from app.services import photos
-from app.services.auth import current_user, verified_user
+from app.services.auth import current_user
 from app.services.ratelimit import rate_limit
 
 UPLOAD_LIMIT = Depends(rate_limit("upload", 30, 60))
@@ -118,9 +119,20 @@ def submit_kyc(
     return user_out(user, db)
 
 
-# ---- step 3: role ----
+# ---- location (optional; auto-detected or typed) ----
+@router.put("/location", response_model=UserOut)
+def set_location(body: LocationIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    user.city, user.area = body.city, body.area
+    if body.lat is not None and body.lng is not None:
+        user.home_lat, user.home_lng = body.lat, body.lng
+    db.commit()
+    db.refresh(user)
+    return user_out(user, db)
+
+
+# ---- role (no verification needed) ----
 @router.put("/mode", response_model=UserOut)
-def set_mode(body: ModeIn, db: Session = Depends(get_db), user: User = Depends(verified_user)):
+def set_mode(body: ModeIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     user.mode = body.mode
     db.commit()
     db.refresh(user)

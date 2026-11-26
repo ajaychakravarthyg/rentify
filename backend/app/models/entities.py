@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Numeric,
     String,
@@ -38,6 +39,9 @@ class User(Base):
     area: Mapped[str] = mapped_column(String(100), default="", server_default=text("''"))
     bio: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
     avatar_filename: Mapped[str | None] = mapped_column(String(100))
+    # Where the user usually is (detected or picked). Private: only used to centre their own map.
+    home_lat: Mapped[float | None] = mapped_column(Float)
+    home_lng: Mapped[float | None] = mapped_column(Float)
     profile_completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
     # KYC (step 2): none -> pending -> verified | rejected

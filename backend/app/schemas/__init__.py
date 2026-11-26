@@ -50,7 +50,8 @@ class OtpSignupIn(BaseModel):
 
 Mode = Literal["renter", "owner"]
 KycStatus = Literal["none", "pending", "verified", "rejected"]
-OnboardingStep = Literal["profile", "kyc", "kyc_pending", "mode", "done"]
+OnboardingStep = Literal["mode", "done"]
+VerificationStep = Literal["profile", "kyc", "kyc_pending", "verified"]
 
 
 class UserOut(BaseModel):
@@ -70,6 +71,9 @@ class UserOut(BaseModel):
     mode: Mode | None
     is_admin: bool
     onboarding_step: OnboardingStep
+    verification_step: VerificationStep
+    home_lat: float | None = None
+    home_lng: float | None = None
 
 
 class TokenOut(BaseModel):
@@ -106,6 +110,19 @@ class ProfileIn(BaseModel):
 
 class ModeIn(BaseModel):
     mode: Mode
+
+
+class LocationIn(BaseModel):
+    """Auto-detected or typed. Coordinates are optional (manual entry has none)."""
+    city: str = Field(min_length=2, max_length=100)
+    area: str = Field(default="", max_length=100)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator("city", "area")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
 
 
 DocType = Literal["aadhaar", "pan", "driving_licence", "passport"]

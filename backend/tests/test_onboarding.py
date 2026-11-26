@@ -44,28 +44,51 @@ def me(client, u):
     return client.get("/api/auth/me", headers=u["headers"]).json()
 
 
-def test_full_onboarding_with_admin_approval(client, make_user):
+def test_no_verification_needed_to_get_in_and_browse(client, make_user):
+    u = make_user("Asha", onboarded=False)
+    assert u["onboarding_step"] == "mode" and u["verification_step"] == "profile"
+    # pick a role straight away (no profile, no KYC)
+    r = client.put("/api/me/mode", headers=u["headers"], json={"mode": "renter"})
+    assert r.status_code == 200 and r.json()["onboarding_step"] == "done"
+    # browsing works
+    assert client.get("/api/items", headers=u["headers"], params={"lat": 12.9, "lng": 77.6, "radius_km": 5}).status_code == 200
+    # posting asks for verification, with a code the app can act on
+    r = client.post("/api/items", headers=u["headers"], json=ITEM)
+    assert r.status_code == 403
+    assert r.json()["detail"]["code"] == "verification_required"
+    assert r.json()["detail"]["verification_step"] == "profile"
+
+
+def test_location_can_be_detected_typed_or_skipped(client, make_user):
+    u = make_user(onboarded=False)
+    r = client.put("/api/me/location", headers=u["headers"], json={"city": "Pune", "area": "Baner", "lat": 18.56, "lng": 73.78})
+    assert r.status_code == 200 and (r.json()["city"], r.json()["area"]) == ("Pune", "Baner")
+    assert (r.json()["home_lat"], r.json()["home_lng"]) == (18.56, 73.78)
+    r = client.put("/api/me/location", headers=u["headers"], json={"city": "Mysuru"})  # typed, no coordinates
+    assert r.status_code == 200 and r.json()["city"] == "Mysuru" and r.json()["home_lat"] == 18.56
+    assert client.put("/api/me/location", headers=u["headers"], json={"city": "X"}).status_code == 422
+    # skipping is simply not calling it: the user can still finish onboarding
+    assert client.put("/api/me/mode", headers=u["headers"], json={"mode": "owner"}).json()["onboarding_step"] == "done"
+
+
+def test_verification_when_posting_profile_kyc_admin_then_post(client, make_user):
     u = make_user("Asha", onboarded=False)
     admin = make_user("Admin", admin=True)
-    assert u["onboarding_step"] == "profile"
-    assert client.post("/api/items", headers=u["headers"], json=ITEM).status_code == 403
+    client.put("/api/me/mode", headers=u["headers"], json={"mode": "owner"})
 
-    # 1. profile
     r = client.put("/api/me/profile", headers=u["headers"], json=profile())
     assert r.status_code == 200, r.text
-    assert r.json()["onboarding_step"] == "kyc"
+    assert r.json()["verification_step"] == "kyc"
 
-    # 2. KYC -> pending; still can't post or pick a role
     data, files = kyc_form()
     r = client.post("/api/me/kyc", headers=u["headers"], data=data, files=files)
     assert r.status_code == 201, r.text
-    assert r.json()["onboarding_step"] == "kyc_pending"
-    assert client.post("/api/items", headers=u["headers"], json=ITEM).status_code == 403
-    assert client.put("/api/me/mode", headers=u["headers"], json={"mode": "owner"}).status_code == 403
+    assert r.json()["verification_step"] == "kyc_pending"
+    blocked = client.post("/api/items", headers=u["headers"], json=ITEM)
+    assert blocked.status_code == 403 and blocked.json()["detail"]["verification_step"] == "kyc_pending"
     data, files = kyc_form()
     assert client.post("/api/me/kyc", headers=u["headers"], data=data, files=files).status_code == 409
 
-    # admin review
     queue = client.get("/api/admin/kyc", headers=admin["headers"]).json()
     sub = next(k for k in queue if k["user_id"] == u["id"])
     assert sub["doc_last4"] == "0123"
@@ -73,13 +96,8 @@ def test_full_onboarding_with_admin_approval(client, make_user):
     assert doc.status_code == 200 and doc.content[:3] == b"\xff\xd8\xff"
     assert client.post(f"/api/admin/kyc/{sub['id']}/approve", headers=admin["headers"]).status_code == 200
 
-    # 3. role, then the app is unlocked
-    assert me(client, u)["onboarding_step"] == "mode"
-    r = client.put("/api/me/mode", headers=u["headers"], json={"mode": "owner"})
-    assert r.json()["onboarding_step"] == "done" and r.json()["mode"] == "owner"
+    assert me(client, u)["verification_step"] == "verified"
     assert client.post("/api/items", headers=u["headers"], json=ITEM).status_code == 201
-    # switching role later is allowed
-    assert client.put("/api/me/mode", headers=u["headers"], json={"mode": "renter"}).json()["mode"] == "renter"
 
 
 def test_only_last4_of_id_is_stored_and_files_are_private(client, make_user):
@@ -112,11 +130,11 @@ def test_rejected_kyc_shows_reason_and_can_resubmit(client, make_user):
     r = client.post(f"/api/admin/kyc/{sub['id']}/reject", headers=admin["headers"], json={"reason": "Photo is blurry"})
     assert r.status_code == 200
     state = me(client, u)
-    assert state["onboarding_step"] == "kyc" and state["kyc_rejection_reason"] == "Photo is blurry"
+    assert state["verification_step"] == "kyc" and state["kyc_rejection_reason"] == "Photo is blurry"
 
     data, files = kyc_form()
     assert client.post("/api/me/kyc", headers=u["headers"], data=data, files=files).status_code == 201
-    assert me(client, u)["onboarding_step"] == "kyc_pending"
+    assert me(client, u)["verification_step"] == "kyc_pending"
 
 
 def test_validation(client, make_user):
@@ -148,7 +166,7 @@ def test_auto_approve_setting(client, make_user, monkeypatch):
     client.put("/api/me/profile", headers=u["headers"], json=profile())
     data, files = kyc_form("ABCDE1234F", doc_type="pan")
     r = client.post("/api/me/kyc", headers=u["headers"], data=data, files=files)
-    assert r.json()["kyc_status"] == "verified" and r.json()["onboarding_step"] == "mode"
+    assert r.json()["kyc_status"] == "verified" and r.json()["verification_step"] == "verified"
 
 
 def test_avatar_is_public(client, make_user):
