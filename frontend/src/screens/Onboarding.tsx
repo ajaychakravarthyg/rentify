@@ -40,7 +40,7 @@ export function ProfileForm({ user, onSaved, submitLabel = 'Continue' }: { user:
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
     setBusy(true); setErr('')
     try {
-      onSaved(await api.updateProfile({ name: f.name, phone: f.phone, city: f.city, area: f.area, bio: f.bio }))
+      onSaved(await api.updateProfile({ name: f.name, phone: user.phone_verified ? undefined : f.phone, city: f.city, area: f.area, bio: f.bio }))
     } catch (x) { setErr(errorText(x)) } finally { setBusy(false) }
   }
 
@@ -58,9 +58,11 @@ export function ProfileForm({ user, onSaved, submitLabel = 'Continue' }: { user:
         </label>
       </div>
       <Field label="Full name"><input name="name" defaultValue={user.name} required minLength={2} autoComplete="name" /></Field>
-      <Field label="Mobile number" hint="10-digit Indian mobile number">
+      <Field label="Mobile number" hint={user.phone_verified ? 'Verified with OTP' : '10-digit Indian mobile number'}>
         <div className="input-prefix"><span>+91</span>
-          <input name="phone" defaultValue={user.phone ?? ''} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} required autoComplete="tel-national" />
+          {user.phone_verified
+            ? <input value={user.phone ?? ''} readOnly aria-readonly="true" className="readonly" />
+            : <input name="phone" defaultValue={user.phone ?? ''} inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} required autoComplete="tel-national" />}
         </div>
       </Field>
       <div className="grid-2">

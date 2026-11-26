@@ -21,6 +21,8 @@ services:
       KYC_DIR: /data/kyc            # private; not served by the web server
       # true = approve KYC instantly (handy when testing alone). false = an admin reviews it.
       KYC_AUTO_APPROVE: "false"
+      # No SMS provider yet: show the OTP on screen and in the backend log. Never enable in production.
+      OTP_DEV_MODE: "true"
     command: ./start.sh --reload
     restart: on-failure
     volumes:

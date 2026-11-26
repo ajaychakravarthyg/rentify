@@ -4,7 +4,7 @@ export type KycStatus = 'none' | 'pending' | 'verified' | 'rejected'
 export type OnboardingStep = 'profile' | 'kyc' | 'kyc_pending' | 'mode' | 'done'
 
 export type User = {
-  id: number; name: string; email: string; phone: string | null; city: string; area: string; bio: string
+  id: number; name: string; email: string; phone: string | null; phone_verified: boolean; city: string; area: string; bio: string
   avatar: string | null; profile_completed: boolean; kyc_status: KycStatus; kyc_rejection_reason: string | null
   mode: Mode | null; is_admin: boolean; onboarding_step: OnboardingStep
 }
@@ -16,7 +16,7 @@ export type AdminKyc = {
   name_on_doc: string; dob: string; status: KycStatus; rejection_reason: string | null; submitted_at: string
 }
 
-export type ProfileInput = { name: string; phone: string; city: string; area: string; bio: string }
+export type ProfileInput = { name: string; phone?: string; city: string; area: string; bio: string }
 
 export type Item = {
   id: number; owner_id: number; owner_name: string; title: string; description: string
@@ -80,6 +80,10 @@ export const api = {
   hasToken: () => !!memoryToken,
   register: (b: { name: string; email: string; password: string }) => http<TokenOut>('/auth/register', post(b)),
   login: (b: { email: string; password: string }) => http<TokenOut>('/auth/login', post(b)),
+  otpRequest: (phone: string) => http<{ sent: boolean; resend_in: number; dev_code: string | null }>('/auth/otp/request', post({ phone })),
+  otpVerify: (phone: string, code: string) =>
+    http<{ is_new: boolean; access_token: string | null; user: User | null; signup_token: string | null }>('/auth/otp/verify', post({ phone, code })),
+  otpSignup: (b: { signup_token: string; name: string; email: string }) => http<TokenOut>('/auth/otp/signup', post(b)),
   me: () => http<User>('/auth/me'),
 
   updateProfile: (b: ProfileInput) => http<User>('/me/profile', { method: 'PUT', body: JSON.stringify(b) }),

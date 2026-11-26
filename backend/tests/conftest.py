@@ -17,6 +17,7 @@ os.environ["DATABASE_URL"] = _test.render_as_string(hide_password=False)
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="rentify-uploads-")
 os.environ["KYC_DIR"] = tempfile.mkdtemp(prefix="rentify-kyc-")
 os.environ["KYC_AUTO_APPROVE"] = "false"
+os.environ["OTP_DEV_MODE"] = "true"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

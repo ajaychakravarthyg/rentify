@@ -22,7 +22,11 @@ router = APIRouter(prefix="/api/me", tags=["my account"])
 # ---- step 1: profile ----
 @router.put("/profile", response_model=UserOut)
 def update_profile(body: ProfileIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    user.name, user.phone, user.city, user.area, user.bio = body.name, body.phone, body.city, body.area, body.bio
+    if not user.phone_verified:
+        if body.phone is None:
+            raise HTTPException(422, "mobile number is required")
+        user.phone = body.phone
+    user.name, user.city, user.area, user.bio = body.name, body.city, body.area, body.bio
     user.profile_completed = True
     try:
         db.commit()

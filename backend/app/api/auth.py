@@ -6,8 +6,14 @@ from sqlalchemy.orm import Session
 from app.api.common import user_out
 from app.db import get_db
 from app.models import User
-from app.schemas import LoginIn, RegisterIn, TokenOut, UserOut
-from app.services.auth import create_token, current_user, hash_password, verify_password
+from app.config import settings
+from app.schemas import (
+    LoginIn, OtpRequestIn, OtpRequestOut, OtpSignupIn, OtpVerifyIn, OtpVerifyOut, RegisterIn, TokenOut, UserOut,
+)
+from app.services import otp
+from app.services.auth import (
+    create_signup_token, create_token, current_user, hash_password, read_signup_token, verify_password,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -36,3 +42,39 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return user_out(user, db)
+
+
+# ---- phone OTP: request -> verify -> (new number) name + email ----
+@router.post("/otp/request", response_model=OtpRequestOut)
+def otp_request(body: OtpRequestIn, db: Session = Depends(get_db)):
+    code = otp.issue(db, body.phone)
+    return OtpRequestOut(resend_in=settings.otp_resend_seconds, dev_code=code if settings.otp_dev_mode else None)
+
+
+@router.post("/otp/verify", response_model=OtpVerifyOut)
+def otp_verify(body: OtpVerifyIn, db: Session = Depends(get_db)):
+    otp.verify(db, body.phone, body.code)
+    user = db.scalar(select(User).where(User.phone == body.phone))
+    if user is None:
+        return OtpVerifyOut(is_new=True, signup_token=create_signup_token(body.phone))
+    if not user.phone_verified:
+        user.phone_verified = True
+        db.commit()
+        db.refresh(user)
+    return OtpVerifyOut(is_new=False, access_token=create_token(user.id), user=user_out(user, db))
+
+
+@router.post("/otp/signup", response_model=TokenOut, status_code=201)
+def otp_signup(body: OtpSignupIn, db: Session = Depends(get_db)):
+    phone = read_signup_token(body.signup_token)
+    user = User(name=body.name.strip(), email=body.email.lower(), phone=phone, phone_verified=True)
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        taken = db.scalar(select(User).where(User.phone == phone))
+        raise HTTPException(409, "this number already has an account, please log in" if taken
+                            else "an account with this email already exists")
+    db.refresh(user)
+    return TokenOut(access_token=create_token(user.id), user=user_out(user, db))

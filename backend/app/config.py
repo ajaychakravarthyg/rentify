@@ -18,5 +18,13 @@ class Settings(BaseSettings):
     # Dev/testing only: approve KYC immediately instead of waiting for an admin.
     kyc_auto_approve: bool = False
 
+    # Phone OTP login. Until an SMS provider is wired in, codes are logged, and with
+    # otp_dev_mode they are also returned to the client so you can test without SMS.
+    otp_dev_mode: bool = False
+    otp_ttl_seconds: int = 300
+    otp_resend_seconds: int = 30
+    otp_max_attempts: int = 5
+    otp_max_per_hour: int = 5
+
 
 settings = Settings()

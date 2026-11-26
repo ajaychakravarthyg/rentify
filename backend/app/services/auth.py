@@ -18,13 +18,31 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
-def verify_password(password: str, hashed: str) -> bool:
+def verify_password(password: str, hashed: str | None) -> bool:
+    if not hashed:  # phone-only account
+        return False
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
 
 def create_token(user_id: int) -> str:
     exp = datetime.now(UTC) + timedelta(minutes=settings.jwt_expire_minutes)
-    return jwt.encode({"sub": str(user_id), "exp": exp}, settings.jwt_secret, algorithm=ALGORITHM)
+    return jwt.encode({"sub": str(user_id), "exp": exp, "purpose": "access"}, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def create_signup_token(phone: str) -> str:
+    """Proves the phone was OTP-verified; only usable to finish sign-up, for 15 minutes."""
+    exp = datetime.now(UTC) + timedelta(minutes=15)
+    return jwt.encode({"phone": phone, "exp": exp, "purpose": "signup"}, settings.jwt_secret, algorithm=ALGORITHM)
+
+
+def read_signup_token(token: str) -> str:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        raise HTTPException(400, "sign-up session expired, please verify your number again")
+    if payload.get("purpose") != "signup" or "phone" not in payload:
+        raise HTTPException(400, "invalid sign-up session")
+    return payload["phone"]
 
 
 def current_user(
@@ -38,6 +56,8 @@ def current_user(
         raise unauthorized
     try:
         payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=[ALGORITHM])
+        if payload.get("purpose") != "access":
+            raise unauthorized
         user = db.get(User, int(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized

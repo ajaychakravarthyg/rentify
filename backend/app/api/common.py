@@ -29,7 +29,7 @@ def user_out(u: User, db: Session | None = None) -> UserOut:
         k = latest_kyc(db, u)
         reason = k.rejection_reason if k else None
     return UserOut(
-        id=u.id, name=u.name, email=u.email, phone=u.phone, city=u.city, area=u.area, bio=u.bio,
+        id=u.id, name=u.name, email=u.email, phone=u.phone, phone_verified=u.phone_verified, city=u.city, area=u.area, bio=u.bio,
         avatar=photos.photo_url(u.avatar_filename) if u.avatar_filename else None,
         profile_completed=u.profile_completed, kyc_status=u.kyc_status, kyc_rejection_reason=reason,
         mode=u.mode, is_admin=u.is_admin, onboarding_step=onboarding_step(u),

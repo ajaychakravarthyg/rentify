@@ -15,11 +15,13 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(100))
+    # Null for accounts created with phone OTP (no password).
+    password_hash: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # Profile (onboarding step 1)
     phone: Mapped[str | None] = mapped_column(String(15), unique=True)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     city: Mapped[str] = mapped_column(String(100), default="", server_default=text("''"))
     area: Mapped[str] = mapped_column(String(100), default="", server_default=text("''"))
     bio: Mapped[str] = mapped_column(Text, default="", server_default=text("''"))
@@ -33,6 +35,20 @@ class User(Base):
     mode: Mapped[str | None] = mapped_column(String(10))
 
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+
+class OtpCode(Base):
+    """A one-time login code. Only an HMAC of the code is stored."""
+
+    __tablename__ = "otp_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phone: Mapped[str] = mapped_column(String(15), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(default=0)
+    consumed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
 class KycSubmission(Base):

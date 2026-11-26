@@ -16,6 +16,38 @@ class LoginIn(BaseModel):
     password: str
 
 
+def normalise_indian_mobile(v: str) -> str:
+    digits = re.sub(r"[\s-]", "", v).removeprefix("+91")
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        raise ValueError("enter a valid 10-digit Indian mobile number")
+    return digits
+
+
+class OtpRequestIn(BaseModel):
+    phone: str
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        return normalise_indian_mobile(v)
+
+
+class OtpRequestOut(BaseModel):
+    sent: bool = True
+    resend_in: int
+    dev_code: str | None = None  # only when OTP_DEV_MODE is on
+
+
+class OtpVerifyIn(OtpRequestIn):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class OtpSignupIn(BaseModel):
+    signup_token: str
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+
+
 Mode = Literal["renter", "owner"]
 KycStatus = Literal["none", "pending", "verified", "rejected"]
 OnboardingStep = Literal["profile", "kyc", "kyc_pending", "mode", "done"]
@@ -27,6 +59,7 @@ class UserOut(BaseModel):
     name: str
     email: str
     phone: str | None
+    phone_verified: bool
     city: str
     area: str
     bio: str
@@ -45,20 +78,25 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+class OtpVerifyOut(BaseModel):
+    """Existing user: access_token + user. New number: is_new + signup_token for the name/email step."""
+    is_new: bool
+    access_token: str | None = None
+    user: UserOut | None = None
+    signup_token: str | None = None
+
+
 class ProfileIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    phone: str
+    phone: str | None = None  # ignored once the phone is OTP-verified
     city: str = Field(min_length=2, max_length=100)
     area: str = Field(min_length=2, max_length=100)
     bio: str = Field(default="", max_length=500)
 
     @field_validator("phone")
     @classmethod
-    def _indian_mobile(cls, v: str) -> str:
-        digits = re.sub(r"[\s-]", "", v).removeprefix("+91")
-        if not re.fullmatch(r"[6-9]\d{9}", digits):
-            raise ValueError("enter a valid 10-digit Indian mobile number")
-        return digits
+    def _indian_mobile(cls, v: str | None) -> str | None:
+        return None if v is None else normalise_indian_mobile(v)
 
     @field_validator("name", "city", "area", "bio")
     @classmethod

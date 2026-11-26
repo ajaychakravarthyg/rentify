@@ -6,24 +6,35 @@ owners and requests are matched by category and distance.
 
 ## How it works
 
-1. **Log in / sign up**
+1. **Log in / sign up with your phone**: number → 6-digit OTP → (new numbers only) name + email. Email + password still works as a fallback.
 2. **Set up a profile**: name, mobile, city, area, photo, short bio
 3. **Verify your ID (KYC)**: Aadhaar, PAN, driving licence or passport number + a photo of the document + a selfie.
    An admin reviews it (or set `KYC_AUTO_APPROVE=true` when testing alone).
 4. **Choose a role**: Renter or Owner. You can switch any time from the top bar or your profile.
 5. **Use the app**: Home, Map, Post, Activity, Profile
 
-| Login | KYC | Choose a role |
+| Login | OTP | KYC |
 |---|---|---|
-| ![](docs/screenshots/02-login-scene2.png) | ![](docs/screenshots/06-kyc.png) | ![](docs/screenshots/09-role.png) |
+| ![](docs/screenshots/login.png) | ![](docs/screenshots/otp.png) | ![](docs/screenshots/06-kyc.png) |
 
 | Home (renter) | Map: hover a price pin | Map (owner): hover a wanted post |
 |---|---|---|
 | ![](docs/screenshots/10-home-renter.png) | ![](docs/screenshots/12-map-hover.png) | ![](docs/screenshots/13-map-owner-hover.png) |
 
-| Admin KYC queue | Phone login | Phone home |
+| Choose a role | Phone login | Phone home |
 |---|---|---|
-| ![](docs/screenshots/08-admin-queue.png) | ![](docs/screenshots/16-mobile-login.png) | ![](docs/screenshots/17-mobile-home.png) |
+| ![](docs/screenshots/09-role.png) | ![](docs/screenshots/mobile-login.png) | ![](docs/screenshots/mobile-home.png) |
+
+![Admin KYC queue](docs/screenshots/08-admin-queue.png)
+
+### Phone OTP
+
+- Codes are 6 digits, stored only as an HMAC, valid 5 minutes, single use.
+- 5 wrong tries locks the code; 30 s between resends; at most 5 codes per number per hour.
+- A new number gets a 15-minute *sign-up token* (not a login token) to finish name + email.
+- **No SMS provider yet.** With `OTP_DEV_MODE=true` (the docker-compose default) the code is shown on
+  screen and in the backend log. Wire a provider into `backend/app/services/otp.py::send_sms`
+  (MSG91, Twilio, Gupshup…) and set `OTP_DEV_MODE=false` before going live.
 
 ### KYC and privacy
 
@@ -56,14 +67,14 @@ Migrations run automatically when the backend starts (`backend/start.sh`).
 docker compose exec backend python scripts/seed.py
 ```
 
-Creates verified demo users, 6 listings around Bengaluru and 3 wanted posts. Password for all: `demo-password`.
+Creates verified demo users, 6 listings around Bengaluru and 3 wanted posts. Log in by **phone** (OTP shown on screen in dev) or by email with password `demo-password`.
 
 | Account | What it shows |
 |---|---|
-| `priya@demo.rentify`, `arjun@demo.rentify` | Owners with listings |
-| `rahul@demo.rentify`, `meera@demo.rentify` | Renters with wanted posts |
-| `kiran@demo.rentify` | KYC pending (approve it as admin) |
-| `admin@demo.rentify` | Admin: Profile → KYC review queue |
+| `priya@demo.rentify` · 98765 00001, `arjun@demo.rentify` · 98765 00002 | Owners with listings |
+| `rahul@demo.rentify` · 98765 00004, `meera@demo.rentify` · 98765 00003 | Renters with wanted posts |
+| `kiran@demo.rentify` · 98765 00005 | KYC pending (approve it as admin) |
+| `admin@demo.rentify` · 98765 00000 | Admin: Profile → KYC review queue |
 
 Make an existing account an admin: `docker compose exec backend python scripts/make_admin.py you@example.com`
 
@@ -88,7 +99,10 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 
 | Method | Path | What |
 |---|---|---|
-| POST | `/api/auth/register` | Sign up → returns a JWT |
+| POST | `/api/auth/otp/request` | Send an OTP to `{phone}` |
+| POST | `/api/auth/otp/verify` | `{phone, code}` → login token, or `is_new` + `signup_token` |
+| POST | `/api/auth/otp/signup` | `{signup_token, name, email}` → creates the account |
+| POST | `/api/auth/register` | Sign up with email + password → returns a JWT |
 | POST | `/api/auth/login` | Log in → returns a JWT |
 | GET | `/api/auth/me` | Current user + `onboarding_step` (profile → kyc → kyc_pending → mode → done) 🔒 |
 | PUT | `/api/me/profile` | Save profile 🔒 |
@@ -123,6 +137,7 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 | `UPLOAD_DIR` | `uploads` | Public photos (items, avatars); move to S3/R2 for production |
 | `KYC_DIR` | `kyc_private` | Private KYC files. Must never be publicly served |
 | `KYC_AUTO_APPROVE` | `false` | `true` approves KYC instantly (local testing only) |
+| `OTP_DEV_MODE` | `false` | `true` returns the OTP to the client. **Never in production** |
 
 ## Roadmap
 
@@ -134,7 +149,8 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 - [x] App-style redesign: onboarding (profile → KYC → role), bottom nav, map hover cards
 - [x] KYC with admin review queue
 - [ ] Real KYC provider (DigiLocker / Aadhaar OTP)
-- [ ] Phone OTP / Google login
+- [x] Phone OTP login (dev mode until an SMS provider is added)
+- [ ] SMS provider for OTP
 - [ ] Move photos to S3 / R2 + CDN, resize/thumbnail on upload
 - [ ] Chat between renter and owner
 - [ ] Booking flow: request → accept → pickup → return
