@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { api, CATEGORIES, type GeoPoint } from './api'
 
-export function PostForm({ at, onDone }: { at: GeoPoint; onDone: () => void }) {
-  const [kind, setKind] = useState<'item' | 'request'>('item')
+export function PostForm({ at, kind, onDone }: { at: GeoPoint; kind: 'item' | 'request'; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -33,10 +32,7 @@ export function PostForm({ at, onDone }: { at: GeoPoint; onDone: () => void }) {
 
   return (
     <form onSubmit={submit} className="post">
-      <div className="toggle">
-        <button type="button" className={kind === 'item' ? 'on' : ''} onClick={() => setKind('item')}>I have something to rent</button>
-        <button type="button" className={kind === 'request' ? 'on' : ''} onClick={() => setKind('request')}>I'm looking for something</button>
-      </div>
+      <h2 className="form-title">{kind === 'item' ? 'List an item for rent' : 'Post what you need'}</h2>
       <input name="title" placeholder={kind === 'item' ? 'e.g. Canon 200D DSLR' : 'e.g. Need a DSLR for a wedding'} required />
       <textarea name="description" placeholder="Details" />
       <select name="category" required>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
@@ -62,7 +58,7 @@ export function PostForm({ at, onDone }: { at: GeoPoint; onDone: () => void }) {
       <input name="area" placeholder="Area (e.g. Koramangala)" />
       <small className="muted">Location: the map pin ({at.lat.toFixed(4)}, {at.lng.toFixed(4)}). Click the map to move it.</small>
       {err && <p className="error">{err}</p>}
-      <button disabled={busy}>{busy ? 'Posting…' : 'Post'}</button>
+      <button className="primary" disabled={busy}>{busy ? 'Posting…' : kind === 'item' ? 'List item' : 'Post request'}</button>
     </form>
   )
 }

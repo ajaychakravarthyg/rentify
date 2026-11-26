@@ -18,7 +18,8 @@ header p { margin: 4px 0 16px; color: var(--muted); }
 .layout { display: grid; grid-template-columns: 1fr 380px; gap: 16px; }
 .map { height: 70vh; min-height: 320px; border-radius: 12px; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; max-height: 70vh; overflow: auto; }
-nav, .toggle { display: flex; gap: 6px; margin-bottom: 12px; }
+nav, .toggle { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+nav button { white-space: nowrap; padding: 6px 10px; font-size: 0.9rem; }
 button, input, select, textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 button { cursor: pointer; }
 button.on, form.post > button { background: var(--accent); color: var(--bg); border-color: var(--accent); }
@@ -46,6 +47,26 @@ button.link.danger { color: #dc2626; margin-top: 6px; }
 .popup-img { width: 160px; height: 100px; object-fit: cover; border-radius: 4px; display: block; margin-bottom: 4px; }
 label.file { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 .you-pin { background: #2563eb; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #2563eb66; }
+
+/* --- renter / owner modes --- */
+.app[data-mode="owner"] { --accent: #b45309; --accent-soft: #fef3c7; }
+@media (prefers-color-scheme: dark) {
+  .app[data-mode="owner"] { --accent: #fbbf24; --accent-soft: #451a03; }
+}
+.header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mode-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 3px; background: var(--surface); }
+.mode-switch button { border: none; border-radius: 999px; padding: 6px 16px; background: transparent; font-weight: 600; }
+.mode-switch button.on { background: var(--accent); color: var(--bg); }
+.want-pin { background: #f59e0b; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px #0006; }
+.form-title { font-size: 1.05rem; margin: 0 0 4px; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.empty-state { text-align: center; padding: 24px 8px; color: var(--muted); }
+.matches { margin-top: 8px; }
+.match-toggle { background: var(--accent-soft); border: none; color: var(--text); font-weight: 600; font-size: 0.85rem; padding: 6px 10px; }
+.match-list { margin-top: 8px; padding-left: 10px; border-left: 2px dashed var(--border); }
+.match-list .card { margin-bottom: 6px; }
+.match-none { margin: 8px 0 0; }
+@media (max-width: 800px) { .header-right { align-items: flex-start; } }
 
 /* phone layout: must come after the base .map/.panel rules */
 @media (max-width: 800px) {

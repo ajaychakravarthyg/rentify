@@ -76,6 +76,26 @@ def me(user: User = Depends(current_user)):
     return _user_out(user)
 
 
+# ---- the logged-in user's own posts (owner mode / renter mode dashboards) ----
+@router.get("/me/items", response_model=list[ItemOut])
+def my_items(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    stmt = (
+        select(Item).options(selectinload(Item.photos), selectinload(Item.owner))
+        .where(Item.owner_id == user.id).order_by(Item.created_at.desc(), Item.id.desc())
+    )
+    return [_item_out(i) for i in db.scalars(stmt)]
+
+
+@router.get("/me/requests", response_model=list[RequestOut])
+def my_requests(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    stmt = (
+        select(RentalRequest).options(selectinload(RentalRequest.requester))
+        .where(RentalRequest.requester_id == user.id)
+        .order_by(RentalRequest.created_at.desc(), RentalRequest.id.desc())
+    )
+    return [_request_out(r) for r in db.scalars(stmt)]
+
+
 # ---- items ----
 @router.post("/items", response_model=ItemOut, status_code=201)
 def create_item(body: ItemCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
@@ -178,6 +198,15 @@ def search_requests(
     if category:
         stmt = stmt.where(RentalRequest.category == category)
     return [_request_out(r, d) for r, d in db.execute(stmt).all()]
+
+
+@router.delete("/requests/{request_id}", status_code=204)
+def delete_request(request_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    req = _get_or_404(db, RentalRequest, request_id, "request")
+    if req.requester_id != user.id:
+        raise HTTPException(403, "not your request")
+    db.delete(req)
+    db.commit()
 
 
 @router.get("/requests/{request_id}/matching-items", response_model=list[ItemOut])

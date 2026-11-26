@@ -4,12 +4,18 @@ import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import icon from 'leaflet/dist/images/marker-icon.png'
 import iconShadow from 'leaflet/dist/images/marker-shadow.png'
-import { api, ApiError, CATEGORIES, setToken, type GeoPoint, type Item, type User, type WantedRequest } from './api'
+import {
+  api, ApiError, CATEGORIES, loadMode, saveMode, setToken,
+  type GeoPoint, type Item, type Mode, type User, type WantedRequest,
+} from './api'
 import { AuthForm } from './AuthForm'
+import { ItemCard, RequestCard } from './cards'
+import { MyListings, MyRequests } from './MyPosts'
 import { PostForm } from './PostForm'
 
 L.Marker.prototype.options.icon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconAnchor: [12, 41], popupAnchor: [0, -36] })
 const youIcon = L.divIcon({ className: 'you-pin', iconSize: [16, 16] })
+const wantIcon = L.divIcon({ className: 'want-pin', iconSize: [22, 22], popupAnchor: [0, -10] })
 
 const DEFAULT_CENTER: GeoPoint = { lat: 12.9716, lng: 77.5946 } // Bengaluru
 
@@ -20,17 +26,36 @@ function MapEvents({ center, onPick }: { center: GeoPoint; onPick: (p: GeoPoint)
   return null
 }
 
-type Tab = 'items' | 'wanted' | 'post'
+type Tab = 'browse' | 'mine' | 'post'
+
+const MODES: Record<Mode, { label: string; hint: string; tabs: Record<Tab, string> }> = {
+  renter: {
+    label: 'Renter',
+    hint: 'Find things to rent near you, or ask for what you need.',
+    tabs: { browse: 'For rent', mine: 'My requests', post: '+ Request' },
+  },
+  owner: {
+    label: 'Owner',
+    hint: 'See what people nearby are looking for, and earn from things you own.',
+    tabs: { browse: 'Wanted nearby', mine: 'My listings', post: '+ List item' },
+  },
+}
 
 export default function App() {
+  const [mode, setModeState] = useState<Mode>(loadMode)
   const [center, setCenter] = useState<GeoPoint>(DEFAULT_CENTER)
   const [radius, setRadius] = useState(5)
   const [category, setCategory] = useState('')
-  const [tab, setTab] = useState<Tab>('items')
+  const [tab, setTab] = useState<Tab>('browse')
   const [items, setItems] = useState<Item[]>([])
   const [wanted, setWanted] = useState<WantedRequest[]>([])
   const [error, setError] = useState('')
   const [user, setUser] = useState<User | null>(null)
+  const [version, setVersion] = useState(0) // bump to reload lists after a change
+
+  function setMode(m: Mode) {
+    setModeState(m); saveMode(m); setTab('browse')
+  }
 
   useEffect(() => {
     navigator.geolocation?.getCurrentPosition((p) =>
@@ -47,26 +72,34 @@ export default function App() {
       .then(([i, w]) => { setItems(i); setWanted(w) })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [center, radius, category])
-  useEffect(refresh, [refresh])
+  useEffect(refresh, [refresh, version])
 
-  async function remove(id: number) {
-    if (!confirm('Delete this listing?')) return
-    await api.deleteItem(id).then(refresh).catch((e) => setError(String(e.message ?? e)))
-  }
-
-  function logout() { setToken(null); setUser(null) }
+  const changed = () => setVersion((v) => v + 1)
+  const logout = () => { setToken(null); setUser(null); setTab('browse') }
+  const cfg = MODES[mode]
+  const browseCount = mode === 'renter' ? items.length : wanted.length
 
   return (
-    <div className="app">
+    <div className="app" data-mode={mode}>
       <header>
         <div>
           <h1>Rentify</h1>
-          <p>Rent what you need from people nearby, or post what you're looking for.</p>
+          <p className="muted">{cfg.hint}</p>
         </div>
-        <div className="account">
-          {user
-            ? <>Hi, <b>{user.name}</b> <button className="link" onClick={logout}>Log out</button></>
-            : <button onClick={() => setTab('post')}>Log in / Sign up</button>}
+        <div className="header-right">
+          <div className="mode-switch" role="radiogroup" aria-label="Mode">
+            {(Object.keys(MODES) as Mode[]).map((m) => (
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''}
+                data-m={m} onClick={() => setMode(m)}>
+                {MODES[m].label}
+              </button>
+            ))}
+          </div>
+          <div className="account">
+            {user
+              ? <>Hi, <b>{user.name}</b> <button className="link" onClick={logout}>Log out</button></>
+              : <button onClick={() => setTab('mine')}>Log in / Sign up</button>}
+          </div>
         </div>
       </header>
 
@@ -90,7 +123,7 @@ export default function App() {
           <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           <MapEvents center={center} onPick={setCenter} />
           <Marker position={[center.lat, center.lng]} icon={youIcon} />
-          {items.map((i) => (
+          {mode === 'renter' && items.map((i) => (
             <Marker key={`i${i.id}`} position={[i.location.lat, i.location.lng]}>
               <Popup>
                 {i.photos[0] && <img src={i.photos[0]} alt="" className="popup-img" />}
@@ -98,44 +131,49 @@ export default function App() {
               </Popup>
             </Marker>
           ))}
+          {mode === 'owner' && wanted.map((w) => (
+            <Marker key={`w${w.id}`} position={[w.location.lat, w.location.lng]} icon={wantIcon}>
+              <Popup>
+                <b>{w.title}</b><br />
+                {w.max_price_per_day ? `Up to ₹${w.max_price_per_day}/day` : 'Open budget'}
+              </Popup>
+            </Marker>
+          ))}
         </MapContainer>
 
         <div className="panel">
           <nav>
-            <button className={tab === 'items' ? 'on' : ''} onClick={() => setTab('items')}>For rent ({items.length})</button>
-            <button className={tab === 'wanted' ? 'on' : ''} onClick={() => setTab('wanted')}>Wanted ({wanted.length})</button>
-            <button className={tab === 'post' ? 'on' : ''} onClick={() => setTab('post')}>+ Post</button>
+            {(Object.keys(cfg.tabs) as Tab[]).map((t) => (
+              <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+                {cfg.tabs[t]}{t === 'browse' ? ` (${browseCount})` : ''}
+              </button>
+            ))}
           </nav>
           {error && <p className="error">{error}</p>}
 
-          {tab === 'items' && (items.length ? items.map((i) => (
-            <article key={i.id} className="card">
-              {i.photos.length > 0 && (
-                <div className="photos">{i.photos.map((p) => <img key={p} src={p} alt={i.title} loading="lazy" />)}</div>
-              )}
-              <h3>{i.title}</h3>
-              <p>₹{i.price_per_day}/day · deposit ₹{i.deposit}</p>
-              <small className="muted">
-                <span className="tag">{i.category}</span> {i.distance_km} km away{i.area_name && ` · ${i.area_name}`} · by {i.owner_name}
-              </small>
-              {user?.id === i.owner_id && <button className="link danger" onClick={() => remove(i.id)}>Delete</button>}
-            </article>
-          )) : <p className="muted">Nothing listed nearby yet. Post a "wanted" request and owners will see it.</p>)}
+          {tab === 'browse' && mode === 'renter' && (items.length
+            ? items.map((i) => <ItemCard key={i.id} item={i} />)
+            : <p className="muted">Nothing listed nearby yet. Post a request and owners will see it.</p>)}
 
-          {tab === 'wanted' && (wanted.length ? wanted.map((w) => (
-            <article key={w.id} className="card wanted">
-              <h3>{w.title}</h3>
-              <p>{w.max_price_per_day ? `Budget up to ₹${w.max_price_per_day}/day` : 'Open budget'}
-                {w.needed_from && ` · ${w.needed_from}${w.needed_to ? ` → ${w.needed_to}` : ''}`}</p>
-              <small className="muted">
-                <span className="tag">{w.category}</span> {w.distance_km} km away{w.area_name && ` · ${w.area_name}`} · by {w.requester_name}
-              </small>
-            </article>
-          )) : <p className="muted">No requests nearby.</p>)}
+          {tab === 'browse' && mode === 'owner' && (wanted.length
+            ? wanted.map((w) => <RequestCard key={w.id} req={w} />)
+            : <p className="muted">No one nearby is asking for anything right now. List an item so renters can find it.</p>)}
 
-          {tab === 'post' && (user
-            ? <PostForm at={center} onDone={() => { refresh(); setTab('items') }} />
-            : <AuthForm reason="Log in to post an item or a request." onAuthed={setUser} />)}
+          {tab !== 'browse' && !user && (
+            <AuthForm
+              reason={mode === 'renter' ? 'Log in to post and track your requests.' : 'Log in to list items and manage your listings.'}
+              onAuthed={(u) => { setUser(u); changed() }}
+            />
+          )}
+
+          {tab === 'mine' && user && (mode === 'renter'
+            ? <MyRequests version={version} onChanged={changed} onAdd={() => setTab('post')} />
+            : <MyListings version={version} onChanged={changed} onAdd={() => setTab('post')} />)}
+
+          {tab === 'post' && user && (
+            <PostForm key={mode} at={center} kind={mode === 'owner' ? 'item' : 'request'}
+              onDone={() => { changed(); setTab('mine') }} />
+          )}
         </div>
       </div>
     </div>

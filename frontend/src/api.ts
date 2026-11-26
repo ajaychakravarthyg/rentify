@@ -77,6 +77,23 @@ export const api = {
     return http<Item>(`/items/${itemId}/photos`, { method: 'POST', body: fd })
   },
   createRequest: (b: unknown) => http<WantedRequest>('/requests', post(b)),
+  deleteRequest: (id: number) => http<void>(`/requests/${id}`, { method: 'DELETE' }),
+
+  myItems: () => http<Item[]>('/me/items'),
+  myRequests: () => http<WantedRequest[]>('/me/requests'),
+  matchingItems: (requestId: number) => http<Item[]>(`/requests/${requestId}/matching-items`),
+  matchingRequests: (itemId: number) => http<WantedRequest[]>(`/items/${itemId}/matching-requests`),
+}
+
+export type Mode = 'renter' | 'owner'
+const MODE_KEY = 'rentify_mode'
+
+export function loadMode(): Mode {
+  try { return localStorage.getItem(MODE_KEY) === 'owner' ? 'owner' : 'renter' } catch { return 'renter' }
+}
+
+export function saveMode(m: Mode) {
+  try { localStorage.setItem(MODE_KEY, m) } catch { /* not persisted; fine */ }
 }
 
 export const CATEGORIES = ['electronics', 'camera', 'tools', 'furniture', 'vehicles', 'sports', 'party', 'other']

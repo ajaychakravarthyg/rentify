@@ -4,11 +4,16 @@ A local rental marketplace. People list things they're willing to rent out, and
 people who need something can post a **"wanted" request** for their area. Nearby
 owners and requests are matched by category and distance.
 
-![For rent](docs/screenshots/for-rent.png)
+Every account can switch between two modes:
 
-| Wanted posts | Posting an item | Phone |
+- **Renter**: browse items nearby, post what you need, and see which listed items match your requests.
+- **Owner**: see what people nearby are asking for, list your items, and see which wanted posts each listing could fill.
+
+![Renter mode: my requests with a matching item](docs/screenshots/renter-my-requests.png)
+
+| Owner: my listings + matches | Owner: wanted nearby | Phone (owner, dark) |
 |---|---|---|
-| ![Wanted](docs/screenshots/wanted.png) | ![Post](docs/screenshots/post-item.png) | ![Mobile](docs/screenshots/mobile.png) |
+| ![](docs/screenshots/owner-my-listings.png) | ![](docs/screenshots/owner-wanted-nearby.png) | ![](docs/screenshots/mobile-owner.png) |
 
 ## Stack
 
@@ -60,6 +65,8 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 | POST | `/api/auth/register` | Sign up → returns a JWT |
 | POST | `/api/auth/login` | Log in → returns a JWT |
 | GET | `/api/auth/me` | Current user 🔒 |
+| GET | `/api/me/items` | My listings (owner mode) 🔒 |
+| GET | `/api/me/requests` | My wanted posts (renter mode) 🔒 |
 | POST | `/api/items` | List an item for rent 🔒 |
 | GET | `/api/items/{id}` | One item |
 | DELETE | `/api/items/{id}` | Delete your item 🔒 |
@@ -68,6 +75,7 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 | GET | `/api/items/{id}/matching-requests` | Wanted posts this item could fill |
 | POST | `/api/requests` | Post a "wanted" request 🔒 |
 | GET | `/api/requests?lat=&lng=&radius_km=&category=` | Wanted posts near a point |
+| DELETE | `/api/requests/{id}` | Remove your wanted post 🔒 |
 | GET | `/api/requests/{id}/matching-items` | Items that match a wanted post |
 
 🔒 = needs `Authorization: Bearer <token>`.
@@ -86,6 +94,7 @@ Tests use a separate `rentify_test` database and a temp upload folder, so they n
 - [x] Email + password login (JWT)
 - [x] Photo uploads (local disk)
 - [x] Alembic migrations
+- [x] Renter / Owner mode switch for every account
 - [ ] Phone OTP / Google login
 - [ ] Move photos to S3 / R2 + CDN, resize/thumbnail on upload
 - [ ] Chat between renter and owner
