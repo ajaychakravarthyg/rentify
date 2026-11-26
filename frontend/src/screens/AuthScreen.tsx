@@ -52,6 +52,9 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
   const [devCode, setDevCode] = useState<string | null>(null)
   const [resendIn, setResendIn] = useState(0)
   const [signupToken, setSignupToken] = useState('')
+  // 'signup' collects name + email up front, so a new number is created right after the OTP.
+  const [intent, setIntent] = useState<'login' | 'signup'>('login')
+  const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -73,9 +76,23 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
   })
   const verify = (c = code) => run(async () => {
     const r = await api.otpVerify(phone, c)
-    if (r.is_new && r.signup_token) { setSignupToken(r.signup_token); setStep('details') }
-    else if (r.access_token && r.user) finish(r.access_token, r.user)
+    if (r.is_new && r.signup_token) {
+      if (intent === 'signup' && pending) {
+        try {
+          const made = await api.otpSignup({ signup_token: r.signup_token, ...pending })
+          finish(made.access_token, made.user)
+        } catch (x) {
+          // e.g. email already used: the phone is verified, so let them fix details without a new OTP
+          setSignupToken(r.signup_token); setStep('details'); throw x
+        }
+      } else {
+        setSignupToken(r.signup_token); setStep('details')
+      }
+    } else if (r.access_token && r.user) {
+      finish(r.access_token, r.user) // number already has an account: just log in
+    }
   })
+  const switchIntent = (i: 'login' | 'signup') => { setIntent(i); setErr(''); setStep('phone') }
 
   useEffect(() => {
     if (step === 'otp' && code.length === 6 && !busy) verify(code)
@@ -104,27 +121,57 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
             </button>
           )}
 
-          {step === 'phone' && (
+          {step === 'phone' && intent === 'login' && (
             <>
               <div className="auth2-head">
                 <div>
                   <h2>Login</h2>
-                  <p>or <b>create an account</b>. Same number, one step.</p>
+                  <p>or <button type="button" className="link" onClick={() => switchIntent('signup')}>create an account</button></p>
                   <span className="auth2-underline" />
                 </div>
                 <div className="auth2-badge" aria-hidden="true"><span>📷</span><span>⛺</span><span>🔧</span><span>🎉</span></div>
               </div>
-              <form className="form" onSubmit={(e) => { e.preventDefault(); sendOtp() }}>
+              <form className="form" onSubmit={(e) => { e.preventDefault(); setPending(null); sendOtp() }}>
                 <FloatInput label="Phone number" prefix="+91" value={phone} required autoFocus
                   inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10}
                   onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
                 {err && <Banner tone="error">{err}</Banner>}
                 <button className="btn btn-primary btn-block btn-lg" disabled={busy || phone.length !== 10}>
+                  {busy ? 'Sending code…' : 'Login'}
+                </button>
+              </form>
+              <p className="auth2-legal">By clicking on Login, you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>
+              <button className="link auth2-alt" onClick={() => { setStep('email'); setErr('') }}>Use email and password instead</button>
+            </>
+          )}
+
+          {step === 'phone' && intent === 'signup' && (
+            <>
+              <div className="auth2-head">
+                <div>
+                  <h2>Sign up</h2>
+                  <p>or <button type="button" className="link" onClick={() => switchIntent('login')}>login to your account</button></p>
+                  <span className="auth2-underline" />
+                </div>
+                <div className="auth2-badge" aria-hidden="true"><span>🏠</span><span>🧳</span><span>🤝</span><span>✨</span></div>
+              </div>
+              <form className="form" onSubmit={(e) => {
+                e.preventDefault()
+                const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+                setPending({ name: f.name.trim(), email: f.email.trim() })
+                sendOtp()
+              }}>
+                <FloatInput label="Phone number" prefix="+91" value={phone} required autoFocus
+                  inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
+                <FloatInput label="Full name" name="name" required minLength={2} autoComplete="name" defaultValue={pending?.name} />
+                <FloatInput label="Email" name="email" type="email" required autoComplete="email" defaultValue={pending?.email} />
+                {err && <Banner tone="error">{err}</Banner>}
+                <button className="btn btn-primary btn-block btn-lg" disabled={busy || phone.length !== 10}>
                   {busy ? 'Sending code…' : 'Continue'}
                 </button>
               </form>
-              <p className="auth2-legal">By continuing, you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>
-              <button className="link auth2-alt" onClick={() => { setStep('email'); setErr('') }}>Use email and password instead</button>
+              <p className="auth2-legal">By creating an account, you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>
             </>
           )}
 
@@ -132,14 +179,16 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
             <>
               <div className="auth2-head"><div>
                 <h2>Enter OTP</h2>
-                <p>Sent to <b>{masked}</b> · <button className="link" onClick={() => setStep('phone')}>Edit</button></p>
+                <p>Sent to <b>{masked}</b> · <button type="button" className="link" onClick={() => setStep('phone')}>Edit</button></p>
                 <span className="auth2-underline" />
               </div></div>
               {devCode && <Banner tone="info">🧪 <b>Dev mode:</b> no SMS provider yet, your code is <b className="mono">{devCode}</b></Banner>}
               <form className="form" onSubmit={(e) => { e.preventDefault(); verify() }}>
                 <OtpBoxes value={code} onChange={setCode} disabled={busy} />
                 {err && <Banner tone="error">{err}</Banner>}
-                <button className="btn btn-primary btn-block btn-lg" disabled={busy || code.length !== 6}>{busy ? 'Verifying…' : 'Verify and continue'}</button>
+                <button className="btn btn-primary btn-block btn-lg" disabled={busy || code.length !== 6}>
+                  {busy ? 'Verifying…' : intent === 'signup' ? 'Verify and create account' : 'Verify and continue'}
+                </button>
               </form>
               <p className="auth2-resend">
                 {resendIn > 0
@@ -161,8 +210,8 @@ export function AuthScreen({ onAuthed }: { onAuthed: (u: User) => void }) {
                 const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
                 run(async () => { const r = await api.otpSignup({ signup_token: signupToken, name: f.name, email: f.email }); finish(r.access_token, r.user) })
               }}>
-                <FloatInput label="Full name" name="name" required minLength={2} autoComplete="name" autoFocus />
-                <FloatInput label="Email" name="email" type="email" required autoComplete="email" />
+                <FloatInput label="Full name" name="name" required minLength={2} autoComplete="name" autoFocus defaultValue={pending?.name} />
+                <FloatInput label="Email" name="email" type="email" required autoComplete="email" defaultValue={pending?.email} />
                 {err && <Banner tone="error">{err}</Banner>}
                 <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
               </form>
