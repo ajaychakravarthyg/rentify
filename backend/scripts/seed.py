@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import base64
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -56,6 +57,21 @@ REQUESTS = [
     (2, "Looking for a pressure washer", "tools", 300, 12.9700, 77.6000, "MG Road", 5, None, None),
     (1, "Want a baby stroller for a 1-week visit", "other", 150, 12.9600, 77.6400, "HAL 2nd Stage", 5, "2026-12-20", "2026-12-27"),
 ]
+
+
+class PoliteClient(httpx.Client):
+    """Seeding creates several accounts from one IP, which the API's rate limits (rightly)
+    slow down. Respect 429 + Retry-After instead of failing or loosening the limits."""
+
+    def request(self, *args, **kwargs):
+        for _ in range(10):
+            r = super().request(*args, **kwargs)
+            if r.status_code != 429:
+                return r
+            wait = int(r.headers.get("Retry-After", "5"))
+            print(f"  rate limited, waiting {wait}s…", flush=True)
+            time.sleep(wait)
+        return r
 
 
 def slug(s: str) -> str:
@@ -105,7 +121,7 @@ def main() -> None:
     ap.add_argument("--photos", type=Path)
     args = ap.parse_args()
 
-    with httpx.Client(base_url=args.api, timeout=30) as c:
+    with PoliteClient(base_url=args.api, timeout=30) as c:
         login_or_register(c, *ADMIN)
         make_admin(ADMIN[1])
 
