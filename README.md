@@ -1,5 +1,12 @@
 # Rentify
 
+[![CI/CD & DevSecOps](https://github.com/ajaychakravarthyg/rentify/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaychakravarthyg/rentify/actions/workflows/ci.yml)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React%2018-61DAFB?logo=react&logoColor=black)
+![PostGIS](https://img.shields.io/badge/PostgreSQL%2016%20%2B%20PostGIS-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![Trivy](https://img.shields.io/badge/Trivy%20%2B%20SBOM%20%2B%20SLSA-1904DA?logo=aquasecurity&logoColor=white)
+
 A local rental marketplace. People list things they're willing to rent out, and
 people who need something can post a **"wanted" request** for their area. Nearby
 owners and requests are matched by category and distance.
